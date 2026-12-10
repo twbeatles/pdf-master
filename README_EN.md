@@ -1,4 +1,4 @@
-# PDF Master v4.5.20
+# PDF Master v4.6.0
 
 📑 **All-in-One PDF Editor** — PySide6 Desktop Application
 
@@ -31,6 +31,7 @@
 | **PDF Merge** | Merge multiple PDFs into one | Drag & Drop supported |
 | **PDF → Image** | Convert pages to images | PNG, JPG, WEBP, BMP, TIFF |
 | **Image → PDF** | Combine images into PDF | PNG, JPG, BMP, GIF, WEBP |
+| **Text → PDF** | Convert text files (.txt/.md) into selectable-text PDF | Save as PDF |
 | **Extract Text** | Extract text from PDF (optional **OCR** for scans; system Tesseract required) | Save as TXT |
 
 ### ✂️ Page Editing
@@ -130,7 +131,7 @@
 
 ### Use the Prebuilt Executable (Windows)
 
-Run `dist/PDF_Master_v4.5.20.exe` directly — no installation required.
+Run `dist/PDF_Master_v4.6.0.exe` directly — no installation required.
 
 ### Run from Source
 
@@ -143,6 +144,10 @@ pip install -e .[dev]
 
 # For AI features
 pip install -e .[ai]
+
+# OCR (scanned-page text extraction) needs a system Tesseract install.
+# Install Korean + English language packs, then enable `use_ocr` (default: kor+eng).
+# Without Tesseract, OCR pages fall back to native text; if every page fails, the task stops.
 
 # Fluent widgets are installed by default. Do not mix in PySide6-Fluent-Widgets.
 # Use a fresh virtual environment if the PySide6 variant is already installed.
@@ -288,7 +293,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-Output: `dist/PDF_Master_v4.5.20.exe` (~30–40 MB)
+Output: `dist/PDF_Master_v4.6.0.exe` (~30–40 MB)
 
 Type stubs live in the `typings/` directory and are referenced by `pyrightconfig.json`.
 
@@ -298,6 +303,8 @@ Validation baseline: `python -m pytest -q` (one opt-in Gemini smoke may be skipp
 
 ## 📝 Changelog
 
+### v4.6.0
+- **Full PyMuPDF utilization**: built-in `scrub()` in sanitize, digital-signature detection and warnings (flatten/redact/sanitize/PDF info), view-setting preservation across merge and N-up (layout/mode/page labels), `rect`/`circle`/`line` annotations, incremental save (`save_mode="incremental"`), layer listing and visibility (`list_layers`/`set_layers`), Story-based text-to-PDF (selectable text, Convert tab UI), in-memory byte transfer (`tobytes`, AI text-extraction and temp-decrypt paths) + regression tests, dependency cap (`PyMuPDF>=1.28,<2`)
 ### v4.5.20
 - **Gemini model update**: default model `gemini-4-hydrogen`, retired 2.5 ID auto-mapping + fallback (`google-genai>=3.6.1`), AI tab model picker (auto/custom entry/list refresh)
 - **Audit follow-up fixes**: background model-list refresh, chat history cap + no-retry on 400s, undo-restore failure propagation, output-dir orphan sweep, CI full gates (ruff + pyright + full pytest), `tm.get` KeyError unification, dead-code removal + 14 regression tests

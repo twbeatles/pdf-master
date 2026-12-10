@@ -1,8 +1,11 @@
 """의존성 없는 PyMuPDF 확장 기능 회귀 테스트."""
 
 from pathlib import Path
+from threading import Lock
+from unittest import mock
 
-from _deps import require_pyside6_and_pymupdf
+import pytest
+from _deps import require_pymupdf, require_pyside6_and_pymupdf
 
 from src.core.optional_deps import fitz
 from src.core.worker_runtime.dispatch import get_operation_spec
@@ -43,6 +46,9 @@ def test_new_operation_specs_registered():
         "convert_to_svg",
         "flatten_form",
         "redact_area",
+        "list_layers",
+        "set_layers",
+        "text_to_pdf",
     ):
         spec = get_operation_spec(mode)
         assert spec is not None, mode
@@ -344,3 +350,551 @@ def test_visual_compare_detects_image_only_diff(tmp_path):
     )
     worker.compare_pdfs()
     assert worker.result_payload.get("diff_count", 0) >= 1
+
+
+@pytest.mark.parametrize("annot_type", ["rect", "circle", "line"])
+def test_add_annotation_shape_types(tmp_path, annot_type):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _text_pdf(src, ["hello"])
+
+    worker = WorkerThread(
+        "add_annotation",
+        file_path=str(src),
+        output_path=str(out),
+        page_num=0,
+        annot_type=annot_type,
+        text="shape note",
+        point=[10, 10],
+        rect=[10, 10, 100, 60],
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.add_annotation()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        annots = list(doc[0].annots() or [])
+        assert len(annots) == 1
+    finally:
+        doc.close()
+
+
+def test_add_annotation_invalid_rect_errors(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _text_pdf(src, ["hello"])
+
+    worker = WorkerThread(
+        "add_annotation",
+        file_path=str(src),
+        output_path=str(out),
+        page_num=0,
+        annot_type="rect",
+        text="",
+        point=[10, 10],
+        rect=[10, 10, 10, 10],
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.add_annotation()
+
+    assert errors
+    assert not out.exists()
+
+
+def test_sanitize_calls_scrub_with_options(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 40), "hello")
+    doc.set_metadata({"title": "Secret"})
+    doc.embfile_add("note.txt", b"data")
+    doc.save(str(src))
+    doc.close()
+
+    worker = WorkerThread("sanitize_pdf", file_path=str(src), output_path=str(out))
+    with mock.patch.object(fitz.Document, "scrub", autospec=True) as scrub_mock:
+        worker.sanitize_pdf()
+
+    assert scrub_mock.call_count == 1
+    scrub_kwargs = scrub_mock.call_args.kwargs
+    assert scrub_kwargs.get("javascript") is True
+    assert scrub_kwargs.get("attached_files") is True
+    assert scrub_kwargs.get("reset_fields") is False
+
+    doc = fitz.open(str(out))
+    try:
+        meta = doc.metadata or {}
+        assert not (meta.get("title") or "").strip()
+        assert doc.embfile_count() == 0
+    finally:
+        doc.close()
+
+
+def test_sanitize_keeps_attachments_when_opt_out(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 40), "hello")
+    doc.embfile_add("note.txt", b"data")
+    doc.save(str(src))
+    doc.close()
+
+    worker = WorkerThread(
+        "sanitize_pdf",
+        file_path=str(src),
+        output_path=str(out),
+        remove_attachments=False,
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.sanitize_pdf()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        assert doc.embfile_count() == 1
+    finally:
+        doc.close()
+
+
+def test_scrub_helper_without_scrub_support():
+    from src.core.worker_ops.cleanup.sanitize_nup import _scrub_with_pymupdf
+
+    class OldDoc:
+        pass
+
+    assert (
+        _scrub_with_pymupdf(OldDoc(), remove_attachments=True, remove_links=False)
+        is False
+    )
+
+
+def test_merge_preserves_view_settings(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _text_pdf(src, ["P1", "P2"])
+    staged = tmp_path / "staged.pdf"
+    doc = fitz.open(str(src))
+    doc.set_pagelayout("TwoColumnLeft")
+    doc.set_pagemode("UseOutlines")
+    doc.set_page_labels([{"startpage": 0, "prefix": "A-", "style": "D"}])
+    doc.save(str(staged), garbage=4)
+    doc.close()
+    staged.replace(src)
+
+    worker = WorkerThread("merge", files=[str(src)], output_path=str(out))
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.merge()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        assert doc.pagelayout == "TwoColumnLeft"
+        assert doc.pagemode == "UseOutlines"
+        labels = doc.get_page_labels()
+        assert len(labels) == 1
+        assert labels[0].get("prefix") == "A-"
+    finally:
+        doc.close()
+
+
+def test_impose_nup_preserves_layout(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _text_pdf(src, ["P1", "P2"])
+    staged = tmp_path / "staged.pdf"
+    doc = fitz.open(str(src))
+    doc.set_pagelayout("TwoColumnLeft")
+    doc.set_page_labels([{"startpage": 0, "prefix": "A-", "style": "D"}])
+    doc.save(str(staged), garbage=4)
+    doc.close()
+    staged.replace(src)
+
+    worker = WorkerThread(
+        "impose_nup", file_path=str(src), output_path=str(out), nup=2
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.impose_nup()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        assert doc.pagelayout == "TwoColumnLeft"
+        assert doc.get_page_labels() == []
+    finally:
+        doc.close()
+
+
+def test_pdf_info_reports_signature_status(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "info.txt"
+    _text_pdf(src, ["hello"])
+
+    worker = WorkerThread(
+        "get_pdf_info", file_path=str(src), output_path=str(out)
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.get_pdf_info()
+
+    assert not errors, errors
+    text = out.read_text(encoding="utf-8")
+    assert "없음" in text or "none" in text.lower()
+
+
+def test_signature_helpers(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    worker = WorkerThread(
+        "get_pdf_info",
+        file_path=str(tmp_path / "x.pdf"),
+        output_path=str(tmp_path / "y.txt"),
+    )
+
+    class StubSigned:
+        def get_sigflags(self):
+            return 3
+
+    class StubOld:
+        pass
+
+    plain = fitz.open()
+    plain.new_page()
+    try:
+        assert worker._doc_has_digital_signatures(plain) is False
+    finally:
+        plain.close()
+    assert worker._doc_has_digital_signatures(StubSigned()) is True
+    assert worker._doc_has_digital_signatures(StubOld()) is False
+
+    warned = worker._append_signature_warning("done", StubSigned())
+    assert warned.startswith("done")
+    assert len(warned) > len("done")
+    assert worker._append_signature_warning("done", StubOld()) == "done"
+
+
+def test_flatten_unsigned_has_no_signature_warning(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=300, height=300)
+    widget = fitz.Widget()
+    widget.field_name = "name"
+    widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+    widget.rect = fitz.Rect(50, 50, 200, 80)
+    widget.field_value = "Alice"
+    page.add_widget(widget)
+    doc.save(str(src))
+    doc.close()
+
+    worker = WorkerThread("flatten_form", file_path=str(src), output_path=str(out))
+    errors: list[str] = []
+    finished: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.finished_signal.connect(lambda m: finished.append(m))
+    worker.flatten_form()
+
+    assert not errors, errors
+    assert finished
+    assert "서명" not in finished[0]
+    assert "signature" not in finished[0].lower()
+
+
+def test_incremental_save_same_path_uses_save_incr(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    _text_pdf(src, ["hello"])
+
+    real_save_incr = fitz.Document.saveIncr
+    with mock.patch.object(
+        fitz.Document,
+        "saveIncr",
+        autospec=True,
+        side_effect=lambda self: real_save_incr(self),
+    ) as save_incr_mock:
+        worker = WorkerThread(
+            "add_annotation",
+            file_path=str(src),
+            output_path=str(src),
+            save_mode="incremental",
+            page_num=0,
+            annot_type="text",
+            text="same-path note",
+            point=[10, 10],
+        )
+        worker.add_annotation()
+
+    assert save_incr_mock.call_count == 1
+    doc = fitz.open(str(src))
+    try:
+        assert len(list(doc[0].annots() or [])) == 1
+    finally:
+        doc.close()
+
+
+def test_incremental_save_different_path_falls_back(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _text_pdf(src, ["hello"])
+
+    real_save_incr = fitz.Document.saveIncr
+    with mock.patch.object(
+        fitz.Document,
+        "saveIncr",
+        autospec=True,
+        side_effect=lambda self: real_save_incr(self),
+    ) as save_incr_mock:
+        worker = WorkerThread(
+            "add_annotation",
+            file_path=str(src),
+            output_path=str(out),
+            save_mode="incremental",
+            page_num=0,
+            annot_type="text",
+            text="other-path note",
+            point=[10, 10],
+        )
+        errors: list[str] = []
+        worker.error_signal.connect(lambda m: errors.append(m))
+        worker.add_annotation()
+
+    assert not errors, errors
+    assert save_incr_mock.call_count == 0
+    doc = fitz.open(str(out))
+    try:
+        assert len(list(doc[0].annots() or [])) == 1
+    finally:
+        doc.close()
+
+
+def _layered_pdf(path: Path) -> None:
+    doc = fitz.open()
+    doc.new_page()
+    doc.add_ocg("L1")
+    doc.add_ocg("L2")
+    doc.save(str(path))
+    doc.close()
+
+
+def test_list_layers(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    _layered_pdf(src)
+
+    worker = WorkerThread("list_layers", file_path=str(src))
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.list_layers()
+
+    assert not errors, errors
+    layers = worker.kwargs.get("result_layers") or []
+    assert len(layers) == 2
+    assert {layer["name"] for layer in layers} == {"L1", "L2"}
+    assert all(layer["visible"] for layer in layers)
+
+
+def test_list_layers_empty(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    _text_pdf(src, ["hello"])
+
+    worker = WorkerThread("list_layers", file_path=str(src))
+    worker.list_layers()
+
+    assert worker.kwargs.get("result_layers") == []
+
+
+def test_set_layers_toggle_off(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _layered_pdf(src)
+
+    worker = WorkerThread(
+        "set_layers", file_path=str(src), output_path=str(out), off=["L1"]
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.set_layers()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        ocgs = doc.get_ocgs() or {}
+        xref_by_name = {info.get("name"): xref for xref, info in ocgs.items()}
+        config = doc.get_layer() or {}
+        off = list(config.get("off") or [])
+        on = list(config.get("on") or [])
+        assert xref_by_name["L1"] in off
+        assert xref_by_name["L1"] not in on
+        assert xref_by_name["L2"] in on
+    finally:
+        doc.close()
+
+
+def test_set_layers_unknown_name_errors(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    src = tmp_path / "src.pdf"
+    out = tmp_path / "out.pdf"
+    _layered_pdf(src)
+
+    worker = WorkerThread(
+        "set_layers", file_path=str(src), output_path=str(out), off=["NOPE"]
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.set_layers()
+
+    assert errors
+
+
+def test_text_to_pdf_from_text(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    out = tmp_path / "out.pdf"
+    worker = WorkerThread(
+        "text_to_pdf",
+        text="# 제목\n본문 안녕\n- 항목1\n- 항목2\n",
+        output_path=str(out),
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.text_to_pdf()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        body = "\n".join(page.get_text() for page in doc)
+        assert "제목" in body
+        assert "안녕" in body
+        assert "항목1" in body
+    finally:
+        doc.close()
+
+
+def test_text_to_pdf_from_files(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    md = tmp_path / "in.md"
+    md.write_text("## 머리말\n" + "긴 본문. " * 200, encoding="utf-8")
+    out = tmp_path / "out.pdf"
+    worker = WorkerThread(
+        "text_to_pdf", files=[str(md)], output_path=str(out)
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.text_to_pdf()
+
+    assert not errors, errors
+    doc = fitz.open(str(out))
+    try:
+        assert len(doc) >= 1
+        assert "머리말" in doc[0].get_text()
+    finally:
+        doc.close()
+
+
+def test_text_to_pdf_empty_errors(tmp_path):
+    require_pyside6_and_pymupdf()
+    from src.core.worker import WorkerThread
+
+    worker = WorkerThread(
+        "text_to_pdf", output_path=str(tmp_path / "out.pdf")
+    )
+    errors: list[str] = []
+    worker.error_signal.connect(lambda m: errors.append(m))
+    worker.text_to_pdf()
+
+    assert errors
+
+
+def test_document_to_pdf_bytes_roundtrip(tmp_path):
+    require_pymupdf()
+    from src.core.worker_runtime.io import document_to_pdf_bytes
+
+    src = tmp_path / "src.pdf"
+    _text_pdf(src, ["memory hello"])
+
+    doc = fitz.open(str(src))
+    try:
+        data = document_to_pdf_bytes(doc)
+    finally:
+        doc.close()
+    assert len(data) > 100
+    doc = fitz.open(stream=data, filetype="pdf")
+    try:
+        assert "memory hello" in doc[0].get_text()
+    finally:
+        doc.close()
+
+
+def test_extract_text_with_meta_pdf_bytes(tmp_path):
+    require_pymupdf()
+
+    from src.core.ai.cache import AICacheMixin
+    from src.core.ai.extraction import AIExtractionMixin
+    from src.core.ai.schemas import AISchemaMixin
+
+    class FakeAI(AIExtractionMixin, AICacheMixin, AISchemaMixin):
+        MAX_TEXT_LENGTH = 200000
+        _text_cache: dict = {}
+        _text_cache_lock = Lock()
+        _TEXT_CACHE_MAX_BYTES = 8 << 20
+        _text_cache_bytes = 0
+
+    src = tmp_path / "src.pdf"
+    _text_pdf(src, ["ai bytes target"])
+    raw = src.read_bytes()
+
+    ai = FakeAI()
+    text_path, _meta_path = ai._extract_text_with_meta(str(src))
+    text_bytes, _meta_bytes = ai._extract_text_with_meta("", pdf_bytes=raw)
+    assert text_bytes == text_path
+    assert "ai bytes target" in text_bytes

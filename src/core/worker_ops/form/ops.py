@@ -97,6 +97,10 @@ class WorkerFormOpsMixin(WorkerHost):
             self._emit_progress_if_due(80)
             self._atomic_pdf_save(doc, output_path)
             self._emit_progress_if_due(100)
-            self.finished_signal.emit(self._get_msg("msg_form_flattened"))
+            self.finished_signal.emit(
+                self._append_signature_warning(
+                    self._get_msg("msg_form_flattened"), doc
+                )
+            )
         finally:
             doc.close()

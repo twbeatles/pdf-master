@@ -46,7 +46,11 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
                 self._emit_progress_if_due(int((page_num + 1) / total_pages * 100))
 
             self._atomic_pdf_save(doc, output_path)
-            self.finished_signal.emit(self._get_msg("msg_redact_done", redact_count))
+            self.finished_signal.emit(
+                self._append_signature_warning(
+                    self._get_msg("msg_redact_done", redact_count), doc
+                )
+            )
         finally:
             doc.close()
 
@@ -127,13 +131,18 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
             if skipped_invalid > 0:
                 self._update_result_payload(skipped_invalid_rects=skipped_invalid)
                 self.finished_signal.emit(
-                    self._get_msg(
-                        "msg_redact_done_partial", redact_count, skipped_invalid
+                    self._append_signature_warning(
+                        self._get_msg(
+                            "msg_redact_done_partial", redact_count, skipped_invalid
+                        ),
+                        doc,
                     )
                 )
             else:
                 self.finished_signal.emit(
-                    self._get_msg("msg_redact_done", redact_count)
+                    self._append_signature_warning(
+                        self._get_msg("msg_redact_done", redact_count), doc
+                    )
                 )
         finally:
             doc.close()

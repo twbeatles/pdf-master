@@ -124,6 +124,35 @@ def setup_convert_tab(self):
     l_i2p.addWidget(b_i2p)
     content_layout.addWidget(grp_img2pdf)
 
+    # 텍스트 → PDF
+    grp_txt2pdf = QGroupBox(tm.get("grp_txt_to_pdf"))
+    l_t2p = QVBoxLayout(grp_txt2pdf)
+    step_t2p = QLabel(tm.get("step_txt_to_pdf"))
+    step_t2p.setObjectName("stepLabel")
+    l_t2p.addWidget(step_t2p)
+    self.txt_pdf_list = FileListWidget()
+    self.txt_pdf_list.setFixedHeight(140)
+    l_t2p.addWidget(self.txt_pdf_list)
+
+    btn_layout_t2p = QHBoxLayout()
+    b_add_txt2pdf = PushButton(tm.get("btn_add_txt"))
+    b_add_txt2pdf.setObjectName("secondaryBtn")
+    b_add_txt2pdf.clicked.connect(self._add_txt_for_pdf)
+    b_clr_txt2pdf = PushButton(tm.get("btn_clear_all"))
+    b_clr_txt2pdf.setObjectName("secondaryBtn")
+    b_clr_txt2pdf.setToolTip(tm.get("tooltip_clear_list"))
+    b_clr_txt2pdf.clicked.connect(self.txt_pdf_list.clear)
+    btn_layout_t2p.addWidget(b_add_txt2pdf)
+    btn_layout_t2p.addWidget(b_clr_txt2pdf)
+    btn_layout_t2p.addStretch()
+    l_t2p.addLayout(btn_layout_t2p)
+
+    b_t2p = PrimaryButton(tm.get("btn_convert_to_pdf"))
+    b_t2p.setObjectName("actionBtn")
+    b_t2p.clicked.connect(self.action_txt_to_pdf)
+    l_t2p.addWidget(b_t2p)
+    content_layout.addWidget(grp_txt2pdf)
+
     # 텍스트 추출
     grp_txt = QGroupBox(tm.get("grp_extract_text"))
     l_txt = QVBoxLayout(grp_txt)
@@ -221,6 +250,24 @@ def action_img_to_pdf(self):
     save, _ = self._choose_save_file(tm.get("save"), "images.pdf", "PDF (*.pdf)")
     if save:
         self.run_worker("images_to_pdf", files=files, output_path=save)
+
+
+def _add_txt_for_pdf(self):
+    """텍스트 → PDF용 텍스트 파일 추가"""
+    files, _ = QFileDialog.getOpenFileNames(
+        self, tm.get("dlg_title_txt"), "", tm.get("file_filter_text")
+    )
+    for f in files:
+        self.txt_pdf_list.add_file(f)
+
+
+def action_txt_to_pdf(self):
+    files = self.txt_pdf_list.get_all_paths()
+    if not files:
+        return QMessageBox.warning(self, tm.get("info"), tm.get("msg_add_text_files"))
+    save, _ = self._choose_save_file(tm.get("save"), "text.pdf", "PDF (*.pdf)")
+    if save:
+        self.run_worker("text_to_pdf", files=files, output_path=save)
 
 
 def action_txt(self):

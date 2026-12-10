@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from .._typing import WorkerHost
 from ..optional_deps import fitz
@@ -74,6 +75,28 @@ class WorkerRuntimeAccessMixin(WorkerHost):
         None 을 False 로 붕괴하지 않는다 — AI 임시 복호 등에서 손상 PDF 오인을 막기 위함.
         """
         return is_pdf_encrypted(file_path)
+
+    def _doc_has_digital_signatures(self, doc: Any) -> bool:
+        """열린 문서에 전자서명이 있으면 True.
+
+        get_sigflags 가 없는 구빌드에서는 False 를 반환한다.
+        서명되지 않은 문서는 -1 을 돌려주므로 0 초과일 때만 서명 있음으로 본다.
+        """
+        get_sigflags: Any = getattr(doc, "get_sigflags", None)
+        if not callable(get_sigflags):
+            return False
+        try:
+            flags: Any = get_sigflags()
+            return int(flags) > 0
+        except Exception:
+            logger.debug("get_sigflags probe failed", exc_info=True)
+            return False
+
+    def _append_signature_warning(self, message: str, doc: Any) -> str:
+        """서명 문서면 결과 메시지에 서명 무효화 경고를 덧붙인다."""
+        if self._doc_has_digital_signatures(doc):
+            return f"{message}\n{self._get_msg('warn_signed_doc_modified')}"
+        return message
 
 
 __all__ = ["WorkerRuntimeAccessMixin"]

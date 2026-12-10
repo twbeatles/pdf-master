@@ -36,16 +36,41 @@ class WorkerAnnotationCrudMixin(WorkerHost):
 
             page = doc[page_num]
             annot = None
-            if annot_type in ("text", "sticky"):
-                annot = page.add_text_annot(fitz.Point(point[0], point[1]), text)
-            elif annot_type == "freetext":
-                annot = page.add_freetext_annot(fitz.Rect(rect), text, fontsize=12)
-            else:
-                self.error_signal.emit(
-                    self._get_msg(
-                        "err_operation_failed",
-                        f"unsupported annotation type: {annot_type}",
+            try:
+                if annot_type in ("text", "sticky"):
+                    annot = page.add_text_annot(fitz.Point(point[0], point[1]), text)
+                elif annot_type == "freetext":
+                    annot = page.add_freetext_annot(fitz.Rect(rect), text, fontsize=12)
+                elif annot_type in ("rect", "circle"):
+                    box = fitz.Rect(rect)
+                    if box.is_empty:
+                        raise ValueError(f"invalid rect: {rect}")
+                    if annot_type == "rect":
+                        annot = page.add_rect_annot(box)
+                    else:
+                        annot = page.add_circle_annot(box)
+                    if text:
+                        annot.set_info(content=text)
+                elif annot_type == "line":
+                    box = fitz.Rect(rect)
+                    p1 = fitz.Point(box.x0, box.y0)
+                    p2 = fitz.Point(box.x1, box.y1)
+                    if p1 == p2:
+                        raise ValueError(f"invalid line: {rect}")
+                    annot = page.add_line_annot(p1, p2)
+                    if text:
+                        annot.set_info(content=text)
+                else:
+                    self.error_signal.emit(
+                        self._get_msg(
+                            "err_operation_failed",
+                            f"unsupported annotation type: {annot_type}",
+                        )
                     )
+                    return
+            except Exception as exc:
+                self.error_signal.emit(
+                    self._get_msg("err_operation_failed", str(exc))
                 )
                 return
 

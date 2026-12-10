@@ -45,12 +45,16 @@ class WorkerAiPrepareMixin(WorkerHost):
             fd, temp_path = tempfile.mkstemp(suffix=".pdf", prefix="pdf_master_ai_")
             os.close(fd)
             _restrict_temp_file_permissions(temp_path)
-            # 인증된 문서를 비암호화 임시본으로 저장 (File API/텍스트 추출용)
+            # 인증된 문서를 메모리에서 비암호화 바이트로 직렬화한 뒤
+            # 원자 저장으로 임시본에 쓴다 (File API/텍스트 추출용)
             encrypt_none = int(getattr(fitz, "PDF_ENCRYPT_NONE", 0))
             try:
-                doc.save(temp_path, encryption=encrypt_none, garbage=3, deflate=True)
+                pdf_bytes = self._pdf_document_bytes(
+                    doc, encryption=encrypt_none, garbage=3, deflate=True
+                )
             except TypeError:
-                doc.save(temp_path, garbage=3, deflate=True)
+                pdf_bytes = self._pdf_document_bytes(doc, garbage=3, deflate=True)
+            self._atomic_binary_save(temp_path, pdf_bytes)
             acl_ok = _restrict_temp_file_permissions(temp_path)
             if not acl_ok:
                 # 기능은 계속하되 메타/로그로 가시화 (평문 temp 잔존 위험)

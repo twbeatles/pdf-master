@@ -423,6 +423,14 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         result_payload_keys=("attachments",),
         refresh_preview=False,
     ),
+    "list_layers": _spec(
+        "list_layers",
+        output_kind="memory",
+        result_kind="layers",
+        title_key="mode_list_layers",
+        result_payload_keys=("layers",),
+        refresh_preview=False,
+    ),
     "merge": _spec("merge", output_kind="pdf", title_key="action_merge"),
     "metadata_update": _spec(
         "metadata_update",
@@ -524,6 +532,13 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         output_kind="pdf",
         title_key="mode_set_bookmarks",
     ),
+    "set_layers": _spec(
+        "set_layers",
+        undo_eligible=True,
+        same_path_safe=True,
+        output_kind="pdf",
+        title_key="mode_set_layers",
+    ),
     "split": _spec(
         "split",
         output_kind="directory",
@@ -541,6 +556,12 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         output_kind="directory",
         title_key="mode_split_by_pages",
         required_kwargs=("output_dir",),
+    ),
+    "text_to_pdf": _spec(
+        "text_to_pdf",
+        output_kind="pdf",
+        title_key="mode_text_to_pdf",
+        required_any_kwargs=(("output_path",), ("file_paths", "file_path", "text")),
     ),
     "watermark": _spec(
         "watermark",

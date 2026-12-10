@@ -25,6 +25,9 @@ from .strokes import (
 from .text_cjk import (
     text_needs_cjk,
 )
+from .view_settings import (
+    copy_doc_view_settings,
+)
 
 __all__ = [
     "text_needs_cjk",
@@ -40,4 +43,5 @@ __all__ = [
     "_target_scale",
     "optimize_pdf_images",
     "subset_document_fonts",
+    "copy_doc_view_settings",
 ]

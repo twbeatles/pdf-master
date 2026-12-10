@@ -9,9 +9,11 @@ from .convert import (
     _add_images,
     _add_pdf_for_img,
     _add_pdf_for_txt,
+    _add_txt_for_pdf,
     action_img,
     action_img_to_pdf,
     action_txt,
+    action_txt_to_pdf,
     setup_convert_tab,
 )
 from .merge import (
@@ -61,6 +63,8 @@ class MainWindowTabsBasicMixin(MainWindowHost):
     _add_pdf_for_txt = _add_pdf_for_txt
     action_img = action_img
     action_img_to_pdf = action_img_to_pdf
+    _add_txt_for_pdf = _add_txt_for_pdf
+    action_txt_to_pdf = action_txt_to_pdf
     action_txt = action_txt
 
     setup_page_tab = setup_page_tab

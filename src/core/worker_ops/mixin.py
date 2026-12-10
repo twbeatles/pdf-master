@@ -7,6 +7,7 @@ from .compare_ops import WorkerCompareOpsMixin
 from .compose_ops import WorkerComposeOpsMixin
 from .extract_ops import WorkerExtractOpsMixin
 from .form_ops import WorkerFormOpsMixin
+from .layer_ops import WorkerLayerOpsMixin
 from .page_ops import WorkerPageOpsMixin
 from .security_ops import WorkerSecurityOpsMixin
 from .transform_ops import WorkerTransformOpsMixin
@@ -17,6 +18,7 @@ class WorkerPdfOpsMixin(
     WorkerSecurityOpsMixin,
     WorkerExtractOpsMixin,
     WorkerFormOpsMixin,
+    WorkerLayerOpsMixin,
     WorkerCompareOpsMixin,
     WorkerAnnotationOpsMixin,
     WorkerTransformOpsMixin,

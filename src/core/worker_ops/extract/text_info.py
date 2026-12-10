@@ -195,6 +195,7 @@ class WorkerExtractTextInfoMixin(WorkerHost):
                 self._emit_progress_if_due(int((i + 1) / max(1, page_count) * 100))
 
             meta = cast(dict[str, Any], doc.metadata or {})
+            signed = self._doc_has_digital_signatures(doc)
         finally:
             if doc:
                 doc.close()
@@ -219,6 +220,7 @@ class WorkerExtractTextInfoMixin(WorkerHost):
             self._get_msg("pdf_info_total_chars", f"{total_chars:,}"),
             self._get_msg("pdf_info_total_images", total_images),
             self._get_msg("pdf_info_fonts", font_list),
+            self._get_msg("pdf_info_signed" if signed else "pdf_info_unsigned"),
             "",
         ]
         self._atomic_text_save(output_path, "\n".join(lines))

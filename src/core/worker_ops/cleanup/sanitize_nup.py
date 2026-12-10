@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from ..._typing import WorkerHost
 from ...optional_deps import fitz
@@ -9,10 +10,46 @@ from ...worker_runtime.args import (
     _as_int,
     _as_str,
 )
+from .._pdf_helpers import copy_doc_view_settings
 
 logger = logging.getLogger(__name__)
 _HEADING_MIN_SIZE = 12.0
 _HEADING_SIZE_GAP = 1.5
+
+
+def _scrub_with_pymupdf(
+    doc: Any, *, remove_attachments: bool, remove_links: bool
+) -> bool:
+    """PyMuPDF 내장 sanitize(scrub)를 옵션에 맞춰 실행한다.
+
+    자바스크립트 액션 등 수동 순회로 잡기 어려운 잔재를 지운다.
+    scrub 이 없는 구빌드에서는 False 를 돌려주고,
+    실패해도 아래 수동 경로가 이어서 처리하므로 저장은 그대로 진행된다.
+    폼 값·숨은 텍스트는 건드리지 않는다.
+    """
+    scrub = getattr(doc, "scrub", None)
+    if not callable(scrub):
+        return False
+    try:
+        scrub(
+            attached_files=remove_attachments,
+            clean_pages=False,
+            embedded_files=remove_attachments,
+            hidden_text=False,
+            javascript=True,
+            metadata=True,
+            redactions=False,
+            redact_images=0,
+            remove_links=remove_links,
+            reset_fields=False,
+            reset_responses=False,
+            thumbnails=True,
+            xml_metadata=True,
+        )
+    except Exception as exc:
+        logger.debug("pymupdf scrub skipped: %s", exc)
+        return False
+    return True
 
 
 class WorkerCleanupSanitizeNupMixin(WorkerHost):
@@ -27,6 +64,11 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
 
         doc = self._open_pdf_document(file_path)
         try:
+            _scrub_with_pymupdf(
+                doc,
+                remove_attachments=remove_attachments,
+                remove_links=remove_links,
+            )
             total = max(1, len(doc))
             # 메타데이터 비우기
             empty_meta = {
@@ -101,7 +143,11 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
 
             self._atomic_pdf_save(doc, output_path, save_profile="compact")
             self._emit_progress_if_due(100)
-            self.finished_signal.emit(self._get_msg("msg_sanitize_done"))
+            self.finished_signal.emit(
+                self._append_signature_warning(
+                    self._get_msg("msg_sanitize_done"), doc
+                )
+            )
         finally:
             doc.close()
 
@@ -164,6 +210,7 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
                     new_page.show_pdf_page(fit, doc, page_index)
                 self._emit_progress_if_due(int((sheet_idx + 1) / sheet_count * 100))
 
+            copy_doc_view_settings(doc, out)
             self._atomic_pdf_save(out, output_path)
             self.finished_signal.emit(
                 self._get_msg("msg_impose_nup_done", nup, sheet_count)

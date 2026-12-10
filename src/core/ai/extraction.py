@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 # pyright: reportAttributeAccessIssue=false
 import logging
 import os
@@ -12,9 +14,21 @@ logger = logging.getLogger(__name__)
 
 class AIExtractionMixin:
     def _extract_text_with_meta(
-        self, pdf_path: str, max_pages: int | None = None
+        self,
+        pdf_path: str,
+        max_pages: int | None = None,
+        pdf_bytes: bytes | None = None,
     ) -> tuple[str, dict[str, Any]]:
-        cache_key = self._make_text_cache_key(pdf_path, max_pages)
+        if pdf_bytes is not None:
+            raw = bytes(pdf_bytes)
+            digest = hashlib.sha256(raw).hexdigest()
+            cache_key = (
+                *self._make_text_cache_key(pdf_path or "<memory>", max_pages),
+                len(raw),
+                digest,
+            )
+        else:
+            cache_key = self._make_text_cache_key(pdf_path, max_pages)
         with PerfTimer(
             "core.ai.extract_text",
             logger=logger,
@@ -26,7 +40,10 @@ class AIExtractionMixin:
 
             doc = None
             try:
-                doc = fitz.open(pdf_path)
+                if pdf_bytes is not None:
+                    doc = fitz.open(stream=bytes(pdf_bytes), filetype="pdf")
+                else:
+                    doc = fitz.open(pdf_path)
                 text_parts: list[str] = []
                 page_count = len(doc) if max_pages is None else min(len(doc), max_pages)
                 current_length = 0

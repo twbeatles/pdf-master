@@ -1,4 +1,4 @@
-# PDF Master v4.5.20
+# PDF Master v4.6.0
 
 📑 **올인원 PDF 편집 프로그램** — PySide6 기반 데스크톱 앱
 
@@ -31,6 +31,7 @@
 | **PDF 병합** | 여러 PDF를 하나로 합치기 | 드래그 앤 드롭 지원 |
 | **PDF → 이미지** | 페이지별 이미지 변환 | PNG, JPG, WEBP, BMP, TIFF |
 | **이미지 → PDF** | 여러 이미지를 PDF로 합치기 | PNG, JPG, BMP, GIF, WEBP |
+| **텍스트 → PDF** | 텍스트 파일(.txt/.md)을 글자 선택 가능한 PDF로 변환 | PDF 저장 |
 | **텍스트 추출** | PDF에서 텍스트 추출 (선택: **OCR** — 스캔본, 시스템 Tesseract 필요) | TXT 저장 |
 
 ### ✂️ 페이지 편집
@@ -130,7 +131,7 @@
 
 ### 빌드된 실행 파일 사용 (Windows)
 
-`dist/PDF_Master_v4.5.20.exe` 파일을 바로 실행하면 됩니다. 별도 설치 불필요.
+`dist/PDF_Master_v4.6.0.exe` 파일을 바로 실행하면 됩니다. 별도 설치 불필요.
 
 ### 소스에서 직접 실행
 
@@ -143,6 +144,10 @@ pip install -e .[dev]
 
 # AI 기능 사용 시 추가 설치
 pip install -e .[ai]
+
+# OCR(스캔본 텍스트 추출)은 시스템 Tesseract가 별도로 필요합니다.
+# 한국어+영어 팩 설치 후 `use_ocr` 옵션을 켜세요 (언어 기본값: kor+eng).
+# 미설치 시 OCR 페이지는 네이티브 텍스트로 폴백되고, 전부 실패하면 작업이 중단됩니다.
 
 # Fluent 디자인은 기본 설치에 포함됩니다. PySide6-Fluent-Widgets와 혼합하지 마세요.
 # 기존 Python 환경에 PySide6 변형이 있으면 새 가상환경에서 설치하세요.
@@ -288,7 +293,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-빌드 결과: `dist/PDF_Master_v4.5.20.exe` (~30–40MB)
+빌드 결과: `dist/PDF_Master_v4.6.0.exe` (~30–40MB)
 
 타입 스텁은 `typings/` 디렉터리에 있으며 `pyrightconfig.json`에서 참조합니다.
 
@@ -298,6 +303,8 @@ powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 
 ## 📝 변경 이력
 
+### v4.6.0
+- **PyMuPDF 전면 활용**: 위생 처리 내장 `scrub()` 통합, 전자서명 감지·경고(평탄화·교정·위생·PDF 정보), 병합·N-up 보기 설정(레이아웃·모드·페이지 라벨) 보존, 주석 `rect`·`circle`·`line` 지원, 증분 저장(`save_mode="incremental"`), 레이어 조회·표시 설정(`list_layers`·`set_layers`), Story 기반 텍스트 → PDF(선택 가능한 글자, 변환 탭 UI), 메모리 바이트 전달(`tobytes`, AI 텍스트 추출·임시 복호 경로) + 회귀 테스트, 의존성 상한(`PyMuPDF>=1.28,<2`)
 ### v4.5.20
 - **Gemini 모델 업데이트**: 기본 모델 `gemini-4-hydrogen`, 퇴역 2.5 ID 자동 대체 + 폴백 (`google-genai>=3.6.1`), AI 탭 모델 선택 콤보 (자동/직접 입력/목록 새로고침)
 - **감사 후속 수정**: 모델 목록 새로고침 백그라운드화, 채팅 히스토리 상한 + 400 재시도 제외, Undo 복원 실패 전파, 출력 폴더 orphan 스윕, CI 전체 게이트 (ruff + pyright + 전체 pytest), `tm.get` KeyError 통일, 데드코드 제거 + 회귀 테스트 14건

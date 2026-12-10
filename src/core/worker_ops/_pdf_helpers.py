@@ -13,6 +13,7 @@ from ._pdf_helpers_impl import (
     _pixmap_for_reencode,
     _sample_diff_text,
     _target_scale,
+    copy_doc_view_settings,
     optimize_pdf_images,
     subset_document_fonts,
     text_needs_cjk,
@@ -30,6 +31,7 @@ __all__ = [
     "_pixmap_for_reencode",
     "_image_display_size_pt",
     "_target_scale",
+    "copy_doc_view_settings",
     "optimize_pdf_images",
     "subset_document_fonts",
 ]

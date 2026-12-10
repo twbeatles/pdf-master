@@ -229,6 +229,58 @@ def atomic_pixmap_save(host: Any, pixmap: Any, output_path: str) -> None:
                 logger.debug("Failed to remove temporary pixmap file", exc_info=True)
 
 
+def document_to_pdf_bytes(doc: Any, **save_kwargs: Any) -> bytes:
+    """열린 문서를 메모리에서 PDF 바이트로 직렬화한다.
+
+    파일 라운드트립 없이 바이트 전달이 필요할 때 쓴다.
+    저장 프로파일(garbage/deflate 등)은 파일 저장과 같은 규칙으로 해석한다.
+    """
+    resolved_save_kwargs = resolve_save_kwargs(
+        doc,
+        "",
+        save_profile=save_kwargs.pop("save_profile", None),
+        **save_kwargs,
+    )
+    data = doc.tobytes(**resolved_save_kwargs)
+    return bytes(data)
+
+
+def try_incremental_pdf_save(host: Any, doc: Any, output_path: str) -> bool:
+    """같은 파일 대상이면 증분 저장(saveIncr)을 시도한다. 성공하면 True.
+
+    전체 재작성이 아니라 변경분만 덧붙이므로 대용량 문서의 소규모 편집에
+    유리하다. 제자리 쓰기라 원자적이지 않다: 실패하면 False 를 돌려주고
+    호출자는 전체 저장으로 폴백해야 한다.
+    """
+    if not output_path:
+        raise ValueError("output_path is required")
+    try:
+        doc_name = getattr(doc, "name", "") or ""
+        if not doc_name:
+            return False
+        if os.path.abspath(doc_name) != os.path.abspath(output_path):
+            return False
+        can_save = getattr(doc, "can_save_incrementally", None)
+        if not callable(can_save) or not can_save():
+            return False
+        save_incr = getattr(doc, "saveIncr", None)
+        if not callable(save_incr):
+            return False
+    except Exception:
+        logger.debug("Incremental save eligibility probe failed", exc_info=True)
+        return False
+    try:
+        host._check_cancelled()
+        save_incr()
+        host._check_cancelled()
+    except Exception as exc:
+        logger.warning(
+            "Incremental save failed; falling back to full save (%s)", exc
+        )
+        return False
+    return True
+
+
 def atomic_pdf_save(host: Any, doc: Any, output_path: str, **save_kwargs: Any) -> None:
     """
     원자적 PDF 저장.

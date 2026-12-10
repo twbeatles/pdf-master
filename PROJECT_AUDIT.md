@@ -27,6 +27,21 @@
   * `win_console` 자식 프로세스 생성 단언 → 콘솔 없는 세션에서만 skip.
   * 종료 시점 access violation (사전 존재, flaky) → 원인 특정: 누수된 탑레벨 위젯(QMenu 등 수십 개)의 GC 순서 문제. `pytest_sessionfinish`에서 확정 순서로 닫고 DeleteLater 전달하도록 수정 + 회귀 테스트 (`tests/test_teardown_cleanup.py`). 로컬 4/4, CI 포함 전체 그린.
 
+## 0.2. 릴리스 후속 (2026-12-10, v4.6.0)
+
+* PyMuPDF 의존성 점검(`docs/pymupdf-dependency-audit.md`)의 보완 항목을 모두 구현:
+  위생 처리 `scrub()` 통합, 전자서명 감지·경고(평탄화·교정·위생·PDF 정보),
+  병합·N-up 보기 설정(레이아웃·모드·페이지 라벨) 보존, 주석 `rect`·`circle`·`line` + UI 콤보,
+  증분 저장(`save_mode="incremental"`, 같은 파일만 `saveIncr`, 불가 시 전체 저장 폴백),
+  레이어 조회·표시(`list_layers`·`set_layers`), Story 기반 텍스트 → PDF(변환 탭 UI),
+  메모리 바이트 전달(`document_to_pdf_bytes`, AI 추출 `pdf_bytes` 경로·임시 복호 바이트 경유),
+  의존성 상한(`PyMuPDF>=1.28,<2`) + 회귀 테스트 20여 건(`tests/test_worker_pymupdf_extras.py`).
+* 검증: `ruff`·`pyright` 0건, Qt 제외 테스트 4건 통과, 실제 믹스인 구동 스크립트 60여 검사 통과.
+  전체 pytest는 이 환경의 PySide6 DLL 파손으로 실행 불가 — 기존 테스트도 동일 실패(환경 문제).
+  CI `full-checks`에서 전체 스위트를 통과해야 한다.
+* 제한 사항 기록: Gemini 업로드가 경로 기반이라 AI 임시 파일은 유지,
+  레이어 뷰어 UI는 후속 작업 (`docs/pymupdf-dependency-audit.md` 반영 현황 참고).
+
 ## 1. Executive Summary
 
 * **프로젝트 전체 상태**: 양호. 핵심 데이터 경로(원자 저장·백업·복구·서명 업데이트)가 견고하게 설계되어 있고, 테스트 스위트 439건이 통과한다.

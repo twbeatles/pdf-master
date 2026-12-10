@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from .._typing import WorkerHost
@@ -12,9 +13,13 @@ from .io import (
     atomic_text_save,
     build_safe_attachment_output_path,
     build_unique_output_stem,
+    document_to_pdf_bytes,
     record_created_output_path,
     sanitize_attachment_filename,
+    try_incremental_pdf_save,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class WorkerRuntimeFilesMixin(WorkerHost):
@@ -44,7 +49,15 @@ class WorkerRuntimeFilesMixin(WorkerHost):
         )
 
     def _atomic_pdf_save(self, doc: Any, output_path: str, **save_kwargs: Any) -> None:
+        if self.kwargs.get("save_mode") == "incremental":
+            # 같은 파일 소규모 편집용: 가능하면 증분 저장, 아니면 전체 저장으로 폴백.
+            if try_incremental_pdf_save(self, doc, output_path):
+                return
+            logger.debug("Incremental save unavailable; using full atomic save")
         atomic_pdf_save(self, doc, output_path, **save_kwargs)
+
+    def _pdf_document_bytes(self, doc: Any, **save_kwargs: Any) -> bytes:
+        return document_to_pdf_bytes(doc, **save_kwargs)
 
     def _atomic_text_save(
         self,

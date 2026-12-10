@@ -196,13 +196,12 @@ def action_add_annotation_basic(self):
             self, deps.tm.get("info"), deps.tm.get("msg_select_pdf")
         )
 
+    annot_type = self.cmb_add_annot_type.currentData() or "text"
     text = self.txt_add_annot_text.text().strip()
-    if not text:
+    if not text and annot_type in ("text", "freetext"):
         return deps.QMessageBox.warning(
             self, deps.tm.get("info"), deps.tm.get("msg_enter_note_content")
         )
-
-    annot_type = self.cmb_add_annot_type.currentData() or "text"
     page_num = self.spn_add_annot_page.value() - 1
     point = [100, 100]
     rect = [100, 100, 300, 150]
