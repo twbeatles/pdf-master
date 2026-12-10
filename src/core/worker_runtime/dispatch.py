@@ -561,7 +561,7 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         "text_to_pdf",
         output_kind="pdf",
         title_key="mode_text_to_pdf",
-        required_any_kwargs=(("output_path",), ("file_paths", "file_path", "text")),
+        required_any_kwargs=(("output_path",), ("files", "file_path", "text")),
     ),
     "watermark": _spec(
         "watermark",
