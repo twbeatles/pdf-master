@@ -2,7 +2,7 @@ from __future__ import annotations
 
 APP_NAME = "PDF Master"
 
-VERSION = "4.6.0"
+VERSION = "4.6.1"
 UPDATE_MANIFEST_URL = (
     "https://raw.githubusercontent.com/twbeatles/pdf-master/main/updates/latest.json"
 )

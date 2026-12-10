@@ -1,4 +1,4 @@
-# PDF Master v4.6.0
+# PDF Master v4.6.1
 
 📑 **All-in-One PDF Editor** — PySide6 Desktop Application
 
@@ -131,7 +131,7 @@
 
 ### Use the Prebuilt Executable (Windows)
 
-Run `dist/PDF_Master_v4.6.0.exe` directly — no installation required.
+Run `dist/PDF_Master_v4.6.1.exe` directly — no installation required.
 
 ### Run from Source
 
@@ -293,7 +293,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-Output: `dist/PDF_Master_v4.6.0.exe` (~30–40 MB)
+Output: `dist/PDF_Master_v4.6.1.exe` (~30–40 MB)
 
 Type stubs live in the `typings/` directory and are referenced by `pyrightconfig.json`.
 
@@ -303,6 +303,8 @@ Validation baseline: `python -m pytest -q` (one opt-in Gemini smoke may be skipp
 
 ## 📝 Changelog
 
+### v4.6.1
+- **Text-to-PDF unblocked**: corrected the operation spec file key to the UI and worker convention (`files`). In the previous version, running text-to-PDF from the Convert tab failed with a missing-parameter error
 ### v4.6.0
 - **Full PyMuPDF utilization**: built-in `scrub()` in sanitize, digital-signature detection and warnings (flatten/redact/sanitize/PDF info), view-setting preservation across merge and N-up (layout/mode/page labels), `rect`/`circle`/`line` annotations, incremental save (`save_mode="incremental"`), layer listing and visibility (`list_layers`/`set_layers`), Story-based text-to-PDF (selectable text, Convert tab UI), in-memory byte transfer (`tobytes`, AI text-extraction and temp-decrypt paths) + regression tests, dependency cap (`PyMuPDF>=1.28,<2`)
 ### v4.5.20

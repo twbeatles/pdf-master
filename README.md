@@ -1,4 +1,4 @@
-# PDF Master v4.6.0
+# PDF Master v4.6.1
 
 📑 **올인원 PDF 편집 프로그램** — PySide6 기반 데스크톱 앱
 
@@ -131,7 +131,7 @@
 
 ### 빌드된 실행 파일 사용 (Windows)
 
-`dist/PDF_Master_v4.6.0.exe` 파일을 바로 실행하면 됩니다. 별도 설치 불필요.
+`dist/PDF_Master_v4.6.1.exe` 파일을 바로 실행하면 됩니다. 별도 설치 불필요.
 
 ### 소스에서 직접 실행
 
@@ -293,7 +293,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-빌드 결과: `dist/PDF_Master_v4.6.0.exe` (~30–40MB)
+빌드 결과: `dist/PDF_Master_v4.6.1.exe` (~30–40MB)
 
 타입 스텁은 `typings/` 디렉터리에 있으며 `pyrightconfig.json`에서 참조합니다.
 
@@ -303,6 +303,8 @@ powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 
 ## 📝 변경 이력
 
+### v4.6.1
+- **텍스트 → PDF 실행 차단 수정**: 작업 스펙의 파일 키를 UI·워커 관례(`files`)에 맞춰 정정. 이전 버전에서는 변환 탭에서 텍스트 → PDF를 실행하면 필수 옵션 누락 오류가 났다
 ### v4.6.0
 - **PyMuPDF 전면 활용**: 위생 처리 내장 `scrub()` 통합, 전자서명 감지·경고(평탄화·교정·위생·PDF 정보), 병합·N-up 보기 설정(레이아웃·모드·페이지 라벨) 보존, 주석 `rect`·`circle`·`line` 지원, 증분 저장(`save_mode="incremental"`), 레이어 조회·표시 설정(`list_layers`·`set_layers`), Story 기반 텍스트 → PDF(선택 가능한 글자, 변환 탭 UI), 메모리 바이트 전달(`tobytes`, AI 텍스트 추출·임시 복호 경로) + 회귀 테스트, 의존성 상한(`PyMuPDF>=1.28,<2`)
 ### v4.5.20
