@@ -170,6 +170,10 @@ def set_ui_busy(self, busy):
         "btn_focus_insert_textbox",
         "b_tb_drag",
         "btn_preview_focus",
+        "btn_open_pdf",
+        "btn_undo",
+        "btn_redo",
+        "tool_finder",
     ):
         w = getattr(self, name, None)
         if w is not None and hasattr(w, "setEnabled"):
@@ -177,6 +181,8 @@ def set_ui_busy(self, busy):
     host = getattr(self, "_preview_fullscreen_host", None)
     if host is not None and hasattr(host, "set_actions_enabled"):
         host.set_actions_enabled(enabled)
+    if enabled and hasattr(self, "btn_undo"):
+        self._sync_undo_buttons()
 
 def _finalize_worker(self):
     """현재 worker의 시그널 연결을 해제하고 Qt 메모리 정리를 예약합니다."""

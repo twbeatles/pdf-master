@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from ...core.i18n import tm
 from .._typing import PreviewWidgetHost
+from ..fluent_widgets import set_fluent_icon
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ class PreviewSearchPanelMixin(PreviewWidgetHost):
         next_visible = bool(visible)
         changed = self._search_panel_visible != next_visible
         self._search_panel_visible = next_visible
-        self.side_tabs.setVisible(next_visible)
+        self.side_tabs.setVisible(next_visible and self._total_pages > 0)
         self._update_search_toggle_text()
         if changed:
             self.searchVisibilityChanged.emit(next_visible)
@@ -44,7 +45,11 @@ class PreviewSearchPanelMixin(PreviewWidgetHost):
             if self._search_panel_visible
             else "tooltip_preview_search_show"
         )
-        self.btn_toggle_search.setText(tm.get(toggle_key))
+        # 글자가 길어 좁은 창에서 잘리므로 아이콘으로 보이고, 이름은 툴팁·접근성으로 준다.
+        label = tm.get(toggle_key)
+        if set_fluent_icon(self.btn_toggle_search, "SEARCH", fallback_text=label):
+            self.btn_toggle_search.setText("")
+        self.btn_toggle_search.setAccessibleName(label)
         self.btn_toggle_search.setToolTip(tm.get(tooltip_key))
 
     def _on_search_submit(self):

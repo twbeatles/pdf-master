@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
+from ...tool_sections import collapse_into_sections
 from .markup_sections.annotations import build_annotations
 from .markup_sections.background import build_background
 from .markup_sections.ink import build_ink
@@ -36,6 +37,7 @@ def _create_markup_subtab(self):
     build_shapes(self, layout)
     build_links(self, layout)
 
+    collapse_into_sections(self, layout)
     layout.addStretch()
     scroll.setWidget(content)
     main_layout = QVBoxLayout(widget)

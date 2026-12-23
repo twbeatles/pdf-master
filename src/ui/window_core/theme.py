@@ -1,16 +1,11 @@
 import logging
 
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (
-    QApplication,
-    QHBoxLayout,
-    QLabel,
-)
+from PySide6.QtWidgets import QApplication, QLabel
 
 from ...core.i18n import tm
 from ...core.settings import save_settings
-from ..fluent_widgets import PushButton
-from ..main_window_config import APP_NAME, VERSION
+from ..fluent_theme import ACCENT_DARK, ACCENT_LIGHT
 from ..styles import (
     DARK_STYLESHEET,
     LIGHT_STYLESHEET,
@@ -71,40 +66,15 @@ def build_theme_palette(is_dark: bool) -> QPalette:
         (role.Mid, "alt_base"),
     ):
         palette.setColor(color_role, QColor(colors[key]))
-    palette.setColor(role.Highlight, QColor("#4f8cff"))
+    accent = ACCENT_DARK if is_dark else ACCENT_LIGHT
+    palette.setColor(role.Highlight, QColor(accent))
     palette.setColor(role.HighlightedText, QColor("#ffffff"))
-    palette.setColor(role.Link, QColor("#4f8cff"))
+    palette.setColor(role.Link, QColor(accent))
     for color_role in (role.WindowText, role.Text, role.ButtonText):
         palette.setColor(
             QPalette.ColorGroup.Disabled, color_role, QColor(colors["disabled"])
         )
     return palette
-
-
-def _create_header(self):
-    header = QHBoxLayout()
-    header.setSpacing(15)
-
-    # 컴팩트한 타이틀 - 테마 통일 (파란색)
-    title = QLabel(APP_NAME)
-    title.setObjectName("header")
-    header.addWidget(title)
-
-    ver_label = QLabel(f"v{VERSION}")
-    ver_label.setObjectName("desc")
-    header.addWidget(ver_label)
-
-    header.addStretch()
-
-    # Theme toggle - objectName으로 스타일 적용
-    # 버튼은 현재 적용 중인 테마를 보여 주고, 누르면 다음 테마로 넘어간다.
-    self.btn_theme = PushButton(_theme_button_text(self.settings.get("theme")))
-    self.btn_theme.setMinimumSize(70, 32)
-    self.btn_theme.setToolTip(tm.get("tooltip_theme_toggle"))
-    self.btn_theme.clicked.connect(self._toggle_theme)
-    header.addWidget(self.btn_theme)
-
-    return header
 
 
 def _theme_button_text(theme) -> str:
@@ -148,6 +118,13 @@ def _apply_theme(self):
     except Exception:
         logger.debug("Fluent sync skipped", exc_info=True)
 
+    # 링크 글자색은 문구를 읽을 때 정해지므로 새 팔레트로 다시 읽힌다.
+    for label in self.findChildren(QLabel):
+        if label.openExternalLinks():
+            text = label.text()
+            label.setText("")
+            label.setText(text)
+
     # 모든 DropZone 위젯 테마 동기화
     for widget in self.findChildren(DropZoneWidget):
         widget.set_theme(is_dark)
@@ -175,14 +152,6 @@ def _apply_theme(self):
     # 미리보기 패널 테마 동기화
     if hasattr(self, "preview_image"):
         self.preview_image.set_theme(is_dark)
-        if is_dark:
-            self.preview_label.setStyleSheet(
-                "color: #94a3b8; padding: 12px; font-size: 13px; background: transparent;"
-            )
-        else:
-            self.preview_label.setStyleSheet(
-                "color: #64748b; padding: 12px; font-size: 13px; background: transparent;"
-            )
 
     _register_system_theme_follow(self)
 

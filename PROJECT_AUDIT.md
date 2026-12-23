@@ -49,6 +49,15 @@
   스펙 정정 1건으로 해결, `Checks` 그린 확인.
 * v4.6.0 실행 파일에 결함이 포함되어 있어 패치 릴리스로 대체한다.
 
+## 0.4. 릴리스 후속 (2026-12-23, v4.7.0)
+
+* UI/UX 전면 점검과 개선 반영. 근거·작업 목록·결과는 `docs/ui-ux-improvement-plan-2026-12-23.md`.
+* 점검 중 확인한 편집 위치 결함 수정: 미리보기 드래그 좌표가 `QPdfView` 실제 배치와 달라
+  영역 교정·글자 넣기가 다른 위치에 적용될 수 있었다 (`region_select.compute_page_display_rect`).
+* 도구 파일 칸이 이전 문서를 유지하던 문제, `Ctrl+O`·`Ctrl+Q` 이중 등록으로 인한 무동작 수정.
+* 검증: `ruff`·`pyright` 0건, 전체 pytest 통과(opt-in Gemini 1건 skip), 테마 명암비 게이트 통과,
+  로컬 PyInstaller 빌드 + `--smoke` 통과. 회귀 테스트: `tests/test_ui_ux_improvement_2026_12.py`.
+
 ## 1. Executive Summary
 
 * **프로젝트 전체 상태**: 양호. 핵심 데이터 경로(원자 저장·백업·복구·서명 업데이트)가 견고하게 설계되어 있고, 테스트 스위트 439건이 통과한다.

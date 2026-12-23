@@ -310,6 +310,17 @@ QPushButton#navBtn {
 }
 
 /* Narrow toolbars (preview/status): avoid global padding vs fixed-size clash */
+QPushButton#toolSectionHeader {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #1e293b;
+    text-align: left;
+    padding: 10px 12px;
+    font-weight: 600;
+}
+QPushButton#toolSectionHeader:hover {
+    background: #f1f5f9;
+}
 QPushButton#toolbarBtn {
     padding: 4px 10px;
     min-height: 28px;

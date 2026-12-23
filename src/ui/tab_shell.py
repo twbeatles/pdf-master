@@ -41,6 +41,7 @@ class TabShell(QWidget):
         self._selector = None
         self._stack: QStackedWidget | None = None
         self._route_keys: list[str] = []
+        self._labels: list[str] = []
         self._action_seq = 0
 
         if self._init_fluent_selector():
@@ -135,6 +136,7 @@ class TabShell(QWidget):
             index = self._stack.count()
             route_key = f"tab-{index}"
             self._route_keys.append(route_key)
+            self._labels.append(label)
             self._stack.addWidget(widget)
             try:
                 fluent_icon = resolve_icon(icon) if icon else None
@@ -227,6 +229,12 @@ class TabShell(QWidget):
         assert self._tabs is not None
         return self._tabs.count()
 
+    def tabText(self, index: int) -> str:
+        if self._use_fluent:
+            return self._labels[index] if 0 <= index < len(self._labels) else ""
+        assert self._tabs is not None
+        return self._tabs.tabText(index)
+
     def widget(self, index: int) -> QWidget | None:
         if self._use_fluent and self._stack is not None:
             return self._stack.widget(index)
@@ -247,7 +255,7 @@ class TabShell(QWidget):
         return self._tabs.indexOf(widget)
 
     def configure_rail(
-        self, expand_width: int = 152, minimum_window_width: int = 1000
+        self, expand_width: int = 172, minimum_window_width: int = 1000
     ) -> None:
         """레일을 펼쳤을 때의 폭과, 자동으로 접히는 창 너비 기준을 정한다."""
         if not self.uses_rail:

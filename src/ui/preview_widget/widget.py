@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QMargins, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtPdf import QPdfBookmarkModel, QPdfDocument, QPdfSearchModel
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QPushButton,
     QTabWidget,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.i18n import tm
+from ..fluent_widgets import PrimaryButton, set_fluent_icon
 from .document_api import PreviewDocumentApiMixin
 from .interaction_overlays import PreviewInteractionMixin
 from .navigation import PreviewNavigationMixin
@@ -47,6 +49,7 @@ class ZoomablePreviewWidget(
     pageChanged = Signal(int)
     printRequested = Signal()
     pageSetupRequested = Signal()
+    openRequested = Signal()
     searchVisibilityChanged = Signal(bool)
     # 1-based page, x0,y0,x1,y1 in PDF points
     regionSelected = Signal(int, float, float, float, float)
@@ -62,6 +65,7 @@ class ZoomablePreviewWidget(
         self._current_page = 0
         self._total_pages = 0
         self._navigation_enabled = False
+        self._wheel_accumulator = 0
         self._search_panel_visible = True
         self._active_search_query = ""
         self._pending_restore_search_row: int | None = None
@@ -91,23 +95,31 @@ class ZoomablePreviewWidget(
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(6)
+        self.toolbar_widget = QWidget()
+        toolbar = QHBoxLayout(self.toolbar_widget)
+        toolbar.setContentsMargins(0, 0, 0, 0)
+        toolbar.setSpacing(2)
 
         # 전역 QPushButton padding(12/24)과 fixed size 충돌을 피하기 위해
         # toolbarIconBtn / toolbarBtn / toolbarSecondaryBtn 을 사용한다.
-        self.btn_zoom_out = QPushButton("-")
+        self.btn_zoom_out = QPushButton()
+        self._set_icon_label(
+            self.btn_zoom_out, "REMOVE", tm.get("tooltip_zoom_out"), fallback="-"
+        )
         self.btn_zoom_out.setObjectName("toolbarIconBtn")
         self.btn_zoom_out.setToolTip(tm.get("tooltip_zoom_out"))
         self.btn_zoom_out.clicked.connect(self._on_zoom_out)
         toolbar.addWidget(self.btn_zoom_out)
 
         self.zoom_label = QLabel("100%")
-        self.zoom_label.setMinimumWidth(48)
+        self.zoom_label.setMinimumWidth(40)
         self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         toolbar.addWidget(self.zoom_label)
 
-        self.btn_zoom_in = QPushButton("+")
+        self.btn_zoom_in = QPushButton()
+        self._set_icon_label(
+            self.btn_zoom_in, "ADD", tm.get("tooltip_zoom_in"), fallback="+"
+        )
         self.btn_zoom_in.setObjectName("toolbarIconBtn")
         self.btn_zoom_in.setToolTip(tm.get("tooltip_zoom_in"))
         self.btn_zoom_in.clicked.connect(self._on_zoom_in)
@@ -129,23 +141,29 @@ class ZoomablePreviewWidget(
 
         self.btn_toggle_search = QPushButton()
         self.btn_toggle_search.setObjectName("toolbarSecondaryBtn")
+        self._set_icon_label(
+            self.btn_toggle_search, "SEARCH", tm.get("btn_preview_search_show")
+        )
         self.btn_toggle_search.clicked.connect(
             lambda: self.set_search_panel_visible(not self._search_panel_visible)
         )
         toolbar.addWidget(self.btn_toggle_search)
 
-        self.btn_page_setup = QPushButton(tm.get("page_setup"))
+        self.btn_page_setup = QPushButton()
+        self._set_icon_label(self.btn_page_setup, "SETTING", tm.get("page_setup"))
+        self.btn_page_setup.setToolTip(tm.get("page_setup"))
         self.btn_page_setup.setObjectName("toolbarSecondaryBtn")
         self.btn_page_setup.clicked.connect(self.pageSetupRequested.emit)
         toolbar.addWidget(self.btn_page_setup)
 
-        self.btn_print = QPushButton(tm.get("btn_print_preview"))
+        self.btn_print = QPushButton()
+        self._set_icon_label(self.btn_print, "PRINT", tm.get("btn_print_preview"))
         self.btn_print.setObjectName("toolbarSecondaryBtn")
         self.btn_print.setToolTip(tm.get("tooltip_print_preview"))
         self.btn_print.clicked.connect(self.printRequested.emit)
         toolbar.addWidget(self.btn_print)
 
-        layout.addLayout(toolbar)
+        layout.addWidget(self.toolbar_widget)
 
         content = QHBoxLayout()
         content.setSpacing(8)
@@ -189,11 +207,34 @@ class ZoomablePreviewWidget(
         self.pdf_view = QPdfView(self)
         self.pdf_view.setPageMode(QPdfView.PageMode.SinglePage)
         self.pdf_view.setZoomMode(QPdfView.ZoomMode.FitInView)
+        # 맞춤 보기는 위아래 여백을 빼지 않고 높이를 맞춰 스크롤바가 생긴다. 여백을 없앤다.
+        self.pdf_view.setDocumentMargins(QMargins(6, 0, 6, 0))
         self.pdf_view.zoomFactorChanged.connect(self._on_zoom_changed)
         navigator = self.pdf_view.pageNavigator()
         if navigator is not None:
             navigator.currentPageChanged.connect(self._on_page_changed)
         content.addWidget(self.pdf_view, 1)
+
+        # 열린 문서가 없을 때 문서 자리에 보이는 안내
+        self.empty_state = QWidget()
+        empty = QVBoxLayout(self.empty_state)
+        empty.setSpacing(10)
+        empty.addStretch()
+        title = QLabel(tm.get("preview_empty_title"))
+        title.setObjectName("emptyTitle")
+        description = QLabel(tm.get("preview_empty_desc"))
+        description.setObjectName("desc")
+        for label in (title, description):
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            empty.addWidget(label)
+        self.btn_empty_open = PrimaryButton(tm.get("btn_open_pdf"))
+        self.btn_empty_open.setObjectName("actionBtn")
+        self.btn_empty_open.clicked.connect(lambda: self.openRequested.emit())
+        empty.addSpacing(6)
+        empty.addWidget(self.btn_empty_open, 0, Qt.AlignmentFlag.AlignHCenter)
+        empty.addStretch()
+        content.addWidget(self.empty_state, 1)
 
         # 드래그 영역 선택 오버레이 (pdf_view 자식)
         self._region_overlay = RegionSelectOverlay(self.pdf_view)
@@ -216,22 +257,42 @@ class ZoomablePreviewWidget(
         self.pdf_view.installEventFilter(self)
         if self.pdf_view.viewport() is not None:
             self.pdf_view.viewport().installEventFilter(self)
+        for bar in (
+            self.pdf_view.horizontalScrollBar(),
+            self.pdf_view.verticalScrollBar(),
+        ):
+            bar.valueChanged.connect(lambda _value: self._refresh_overlays())
         self._sync_region_overlay_geometry()
 
         layout.addLayout(content, 1)
 
-        nav_bar = QHBoxLayout()
+        self.nav_widget = QWidget()
+        nav_bar = QHBoxLayout(self.nav_widget)
+        nav_bar.setContentsMargins(0, 0, 0, 0)
         nav_bar.setSpacing(8)
+        nav_bar.addStretch()
 
         self.btn_prev = QPushButton(tm.get("prev_page"))
         self.btn_prev.setObjectName("toolbarBtn")
         self.btn_prev.clicked.connect(self._prev_page)
         nav_bar.addWidget(self.btn_prev)
 
-        self.page_label = QLabel("0 / 0")
-        self.page_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.page_label.setStyleSheet("font-weight: bold; min-width: 80px;")
-        nav_bar.addWidget(self.page_label)
+        self.page_input = QLineEdit()
+        self.page_input.setObjectName("pageInput")
+        self.page_input.setFixedWidth(52)
+        self.page_input.setMaxLength(6)
+        self.page_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.page_input.setToolTip(tm.get("preview_page_input"))
+        self.page_input.setAccessibleName(tm.get("preview_page_input"))
+        self.page_input.returnPressed.connect(self._on_page_input)
+        self.page_input.editingFinished.connect(self._sync_page_input)
+        nav_bar.addWidget(self.page_input)
+        self.page_total_label = QLabel("/ 0")
+        nav_bar.addWidget(self.page_total_label)
+
+        # 화면에는 입력칸으로 보이고, "현재 / 전체" 문구는 기존 page_counter 계약으로 유지한다.
+        self.page_label = QLabel("0 / 0", self)
+        self.page_label.hide()
 
         self.btn_next = QPushButton(tm.get("next_page"))
         self.btn_next.setObjectName("toolbarBtn")
@@ -239,7 +300,7 @@ class ZoomablePreviewWidget(
         nav_bar.addWidget(self.btn_next)
         nav_bar.addStretch()
 
-        layout.addLayout(nav_bar)
+        layout.addWidget(self.nav_widget)
 
         self.search_model = QPdfSearchModel(self)
         self.search_model.rowsInserted.connect(self._schedule_search_refresh)
@@ -252,3 +313,21 @@ class ZoomablePreviewWidget(
         self.set_navigation_enabled(False)
         self.set_search_panel_visible(True)
         self._on_zoom_changed(self.pdf_view.zoomFactor())
+        self._sync_empty_state()
+
+    @staticmethod
+    def _set_icon_label(
+        button: QPushButton, icon: str, label: str, *, fallback: str = ""
+    ) -> None:
+        """아이콘 버튼으로 만들되 이름은 접근성 정보로 남긴다."""
+        set_fluent_icon(button, icon, fallback_text=fallback or label)
+        button.setAccessibleName(label)
+        button.setProperty("iconOnly", not button.text())
+
+    def _sync_empty_state(self) -> None:
+        """문서가 없으면 안내만, 있으면 문서와 도구 막대만 보여 준다."""
+        has_doc = self._doc is not None and self._total_pages > 0
+        self.empty_state.setVisible(not has_doc)
+        for widget in (self.toolbar_widget, self.pdf_view, self.nav_widget):
+            widget.setVisible(has_doc)
+        self.side_tabs.setVisible(has_doc and self._search_panel_visible)

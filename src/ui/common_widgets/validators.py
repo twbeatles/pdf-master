@@ -78,5 +78,7 @@ class WheelEventFilter(QObject):
 
     def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
         if a1 is not None and a1.type() == QEvent.Type.Wheel:
-            return True  # 휠 이벤트 차단
+            # 값은 바꾸지 않되, 이벤트를 부모로 넘겨 화면 스크롤은 계속되게 한다.
+            a1.ignore()
+            return True
         return super().eventFilter(a0, a1)

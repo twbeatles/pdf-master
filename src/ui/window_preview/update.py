@@ -7,6 +7,7 @@ from ...core.constants import RECENT_FILES_MAX
 from ...core.i18n import tm
 from ...core.path_utils import normalize_path_key
 from ...core.settings import save_settings
+from .panel import set_preview_status
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ def _preview_metadata(doc: QPdfDocument, field) -> str:
 def _update_preview(self, path, restore_state=None):
     path_key = normalize_path_key(path)
     if not path_key or not os.path.exists(path_key):
-        self.preview_label.setText(tm.get("preview_default"))
+        set_preview_status(self, tm.get("preview_default"))
         self._reset_preview_state()
         return
     # 이미 보고 있는 파일을 도구 선택칸에 채우는 중이면 보던 쪽·확대 상태를 그대로 둔다.
@@ -37,9 +38,9 @@ def _update_preview(self, path, restore_state=None):
             if locked_state == "error":
                 raise RuntimeError(tm.get("err_pdf_corrupted"))
             if locked_state == "wrong":
-                self.preview_label.setText(tm.get("preview_password_wrong"))
+                set_preview_status(self, tm.get("preview_password_wrong"))
             else:
-                self.preview_label.setText(tm.get("preview_encrypted"))
+                set_preview_status(self, tm.get("preview_encrypted"))
             self._reset_preview_state(close_doc=False)
             return
 
@@ -55,7 +56,13 @@ def _update_preview(self, path, restore_state=None):
             title,
             author,
         )
-        self.preview_label.setText(info)
+        size_text = f"{size_kb / 1024:.1f}MB" if size_kb >= 1024 else f"{size_kb:.0f}KB"
+        set_preview_status(
+            self,
+            os.path.basename(path_key),
+            tm.get("preview_info_short", total_pages, size_text),
+            info,
+        )
 
         self._current_preview_path = path_key
         self._preview_total_pages = total_pages
@@ -76,7 +83,7 @@ def _update_preview(self, path, restore_state=None):
         if callable(carry):
             carry()
     except Exception as exc:
-        self.preview_label.setText(tm.get("preview_error", str(exc)))
+        set_preview_status(self, tm.get("preview_error", str(exc)))
         self._reset_preview_state()
 
 

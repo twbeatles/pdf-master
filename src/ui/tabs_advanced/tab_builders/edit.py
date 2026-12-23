@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
+from ...tool_sections import collapse_into_sections
 from .edit_sections.blank import build_blank
 from .edit_sections.cleanup import build_cleanup
 from .edit_sections.crop import build_crop
@@ -36,6 +37,7 @@ def _create_edit_subtab(self):
     build_reverse(self, layout)
     build_textbox(self, layout)
 
+    collapse_into_sections(self, layout)
     layout.addStretch()
     scroll.setWidget(content)
     main_layout = QVBoxLayout(widget)

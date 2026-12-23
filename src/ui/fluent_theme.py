@@ -12,6 +12,10 @@ import sys
 
 logger = logging.getLogger(__name__)
 
+# 밝은 테마의 버튼은 흰 글자를 쓰므로 4.5:1을 넘는 더 진한 파랑이 필요하다.
+ACCENT_DARK = "#4f8cff"
+ACCENT_LIGHT = "#2563eb"
+
 _THEME_WATCHER_STARTED = False
 _LAST_SYSTEM_THEME: str | None = None
 _SYSTEM_THEME_CALLBACKS: list = []
@@ -141,7 +145,7 @@ def setup_app_theme(app: object) -> bool:
 
         setTheme(Theme.AUTO)
         try:
-            setThemeColor("#4f8cff")
+            setThemeColor(ACCENT_DARK)
         except Exception:
             logger.debug("Fluent setThemeColor skipped", exc_info=True)
         sync_system_theme()
@@ -177,10 +181,11 @@ def sync_fluent_theme(mode: str) -> bool:
     if not is_fluent_available():
         return False
     try:
-        from qfluentwidgets import Theme, setTheme
+        from qfluentwidgets import Theme, setTheme, setThemeColor
 
         mapping = {"dark": Theme.DARK, "light": Theme.LIGHT, "auto": Theme.AUTO}
         setTheme(mapping.get(mode, Theme.AUTO))
+        setThemeColor(ACCENT_DARK if resolve_is_dark(mode) else ACCENT_LIGHT)
         return True
     except Exception:
         logger.debug("Fluent sync_fluent_theme failed", exc_info=True)

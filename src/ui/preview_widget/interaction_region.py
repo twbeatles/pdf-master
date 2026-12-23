@@ -3,10 +3,13 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QRectF
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtPdfWidgets import QPdfView
 
 from .._typing import PreviewWidgetHost
 from .region_select import (
     compute_page_display_rect,
+    compute_page_scale,
     map_viewport_rect_to_page_points,
 )
 
@@ -50,6 +53,39 @@ class PreviewRegionInteractionMixin(PreviewWidgetHost):
             if self._text_placement_mode:
                 self._text_placement_overlay.raise_()
 
+    def _screen_pixels_per_point(self) -> float:
+        """배율 100%에서 PDF 1pt가 차지하는 픽셀 수 (QPdfView와 같은 기준)."""
+        screen = QGuiApplication.primaryScreen()
+        return screen.logicalDotsPerInch() / 72.0 if screen is not None else 1.0
+
+    def _page_scale(self) -> float:
+        """지금 화면에 적용된 배율 (픽셀/pt)."""
+        ppp = self._screen_pixels_per_point()
+        zoom = float(self.pdf_view.zoomFactor() or 1.0)
+        mode = {
+            QPdfView.ZoomMode.FitToWidth: "fit_width",
+            QPdfView.ZoomMode.FitInView: "fit_view",
+        }.get(self.pdf_view.zoomMode(), "custom")
+        viewport = self.pdf_view.viewport()
+        if self._doc is None or self._total_pages <= 0 or viewport is None:
+            return zoom * ppp
+        page = max(0, min(self._current_page, self._total_pages - 1))
+        size = self._doc.pagePointSize(page)
+        if size.width() <= 0 or size.height() <= 0:
+            return zoom * ppp
+        margins = self.pdf_view.documentMargins()
+        return compute_page_scale(
+            zoom_mode=mode,
+            zoom_factor=zoom,
+            pixels_per_point=ppp,
+            page_width_pts=float(size.width()),
+            page_height_pts=float(size.height()),
+            available_width=float(
+                viewport.width() - margins.left() - margins.right()
+            ),
+            available_height=float(viewport.height() - self.pdf_view.pageSpacing()),
+        )
+
     def _page_display_rect_in_view(self) -> QRectF | None:
         if self._doc is None or self._total_pages <= 0:
             return None
@@ -81,7 +117,7 @@ class PreviewRegionInteractionMixin(PreviewWidgetHost):
             viewport=viewport,
             page_width_pts=pw,
             page_height_pts=ph,
-            zoom_factor=float(self.pdf_view.zoomFactor() or 1.0),
+            zoom_factor=self._page_scale(),
             margin_left=float(margins.left()),
             margin_top=float(margins.top()),
             margin_right=float(margins.right()),

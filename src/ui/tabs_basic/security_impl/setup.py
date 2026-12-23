@@ -25,6 +25,7 @@ from ...fluent_widgets import (
     QSpinBox,
 )
 from ...tab_shell import add_tab
+from ...tool_sections import collapse_into_sections
 from ...widgets import FileSelectorWidget
 
 logger = logging.getLogger(__name__)
@@ -219,6 +220,8 @@ def setup_edit_sec_tab(self):
     l_sec.addWidget(b_comp)
     content_layout.addWidget(grp_sec)
 
+    content.setObjectName("toolPage")
+    collapse_into_sections(self, content_layout, open_first=True)
     content_layout.addStretch()
     scroll.setWidget(content)
     layout.addWidget(scroll)

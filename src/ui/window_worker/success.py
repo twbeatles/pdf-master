@@ -139,7 +139,7 @@ def handle_mode_success_dialogs(
         for field in fields:
             name = field.get("name", f"field_{host.form_fields_list.count()}")
             value = field.get("value", "")
-            item = QListWidgetItem(f"📋 {name}: {value}")
+            item = QListWidgetItem(f"{name}: {value}")
             item.setData(Qt.ItemDataRole.UserRole, name)
             item.setToolTip(
                 tm.get(

@@ -16,6 +16,7 @@ from ...core.i18n import tm
 from ..fluent_widgets import EditableComboBox, PrimaryButton, QComboBox, QLineEdit
 from ..tab_shell import add_tab
 from ..thumbnail_grid import ThumbnailGridWidget
+from ..tool_sections import collapse_into_sections
 from ..widgets import FileSelectorWidget
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,8 @@ def setup_page_tab(self):
     l_r.addWidget(b_r)
     content_layout.addWidget(grp_rot)
 
+    content.setObjectName("toolPage")
+    collapse_into_sections(self, content_layout, open_first=True)
     content_layout.addStretch()
     scroll.setWidget(content)
     layout.addWidget(scroll)

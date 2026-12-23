@@ -24,7 +24,7 @@ def test_progress_overlay_uses_english_runtime_strings():
         widget.show_progress()
         assert widget.title_label.text() == "Processing..."
         assert widget.desc_label.text() == "Please wait..."
-        assert widget.cancel_btn.text() == "✕ Cancel"
+        assert widget.cancel_btn.text() == "Cancel"
 
         widget.update_progress(100)
         assert widget.title_label.text() == "Done!"

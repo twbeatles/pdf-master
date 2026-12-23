@@ -12,7 +12,7 @@ from src.ui.preview_widget.region_select import (
 )
 
 
-def test_compute_page_display_rect_centers_page():
+def test_compute_page_display_rect_matches_qpdfview_layout():
     viewport = QRectF(0, 0, 400, 600)
     page = compute_page_display_rect(
         viewport=viewport,
@@ -20,11 +20,11 @@ def test_compute_page_display_rect_centers_page():
         page_height_pts=300,
         zoom_factor=1.0,
     )
-    # 200x300 페이지가 400x600 뷰에 중앙
+    # QPdfView는 가로 가운데·세로 위쪽부터 배치한다
     assert abs(page.width() - 200) < 0.01
     assert abs(page.height() - 300) < 0.01
     assert abs(page.x() - 100) < 0.01
-    assert abs(page.y() - 150) < 0.01
+    assert abs(page.y() - 0) < 0.01
 
 
 def test_compute_page_display_rect_respects_zoom_and_scroll():
@@ -39,9 +39,9 @@ def test_compute_page_display_rect_respects_zoom_and_scroll():
     )
     assert abs(page.width() - 200) < 0.01
     assert abs(page.height() - 200) < 0.01
-    # centered at (100,100) then -scroll
+    # x는 가운데(100), y는 위쪽(0)에서 스크롤만큼 이동
     assert abs(page.x() - 90) < 0.01
-    assert abs(page.y() - 80) < 0.01
+    assert abs(page.y() + 20) < 0.01
 
 
 def test_map_viewport_rect_to_page_points_identity_scale():

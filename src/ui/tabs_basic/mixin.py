@@ -35,7 +35,9 @@ from .page import (
 )
 from .reorder import (
     _load_pages_for_reorder,
+    _move_reorder_page,
     _reverse_pages,
+    _show_reorder_page_in_preview,
     action_reorder,
     setup_reorder_tab,
 )
@@ -87,6 +89,8 @@ class MainWindowTabsBasicMixin(MainWindowHost):
     setup_reorder_tab = setup_reorder_tab
     _load_pages_for_reorder = _load_pages_for_reorder
     _reverse_pages = _reverse_pages
+    _move_reorder_page = _move_reorder_page
+    _show_reorder_page_in_preview = _show_reorder_page_in_preview
     action_reorder = action_reorder
 
     setup_batch_tab = setup_batch_tab

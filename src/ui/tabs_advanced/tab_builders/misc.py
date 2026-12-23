@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
+from ...tool_sections import collapse_into_sections
 from .misc_sections.pdf import build_pdf
 from .misc_sections.pdf_2 import build_pdf_2
 
@@ -38,6 +39,7 @@ def _create_misc_subtab(self):
     build_v4_5_3_f_07_ui_2(self, layout)
     build_v4_5_3_f_07_ui_3(self, layout)
 
+    collapse_into_sections(self, layout)
     layout.addStretch()
     scroll.setWidget(content)
     main_layout = QVBoxLayout(widget)

@@ -4,17 +4,16 @@ from PySide6.QtWidgets import QLabel
 
 class LoadingSpinner(QLabel):
     """
-    간단한 로딩 스피너 (텍스트 기반)
-    실제 애니메이션 대신 이모지 회전으로 표현
+    간단한 로딩 표시 (점 개수가 바뀌는 텍스트)
     """
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setText("⏳")
+        self.setText(".")
         self.setStyleSheet("font-size: 24px; background: transparent;")
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._frames = ["⏳", "⌛"]
+        self._frames = [".", "..", "..."]
         self._current_frame = 0
 
         from PySide6.QtCore import QTimer

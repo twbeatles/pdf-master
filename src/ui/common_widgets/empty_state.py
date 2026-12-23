@@ -25,7 +25,7 @@ class EmptyStateWidget(QFrame):
 
     def __init__(
         self,
-        icon: str = "📄",
+        icon: str = "",
         title: str | None = None,
         description: str | None = None,
         action_text: str | None = None,
@@ -50,6 +50,7 @@ class EmptyStateWidget(QFrame):
         self.icon_label = QLabel(icon)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon_label.setStyleSheet("font-size: 48px; background: transparent;")
+        self.icon_label.setVisible(bool(icon))
         layout.addWidget(self.icon_label)
 
         # 제목
@@ -128,6 +129,7 @@ class EmptyStateWidget(QFrame):
         """내용 업데이트"""
         if icon:
             self.icon_label.setText(icon)
+            self.icon_label.setVisible(True)
         if title:
             self.title_label.setText(title)
         if description:

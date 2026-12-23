@@ -460,7 +460,7 @@ python -m pytest tests/test_ai_service_gemini_smoke.py -v
 
 ---
 
-*이 문서는 PDF Master v4.5.20 기준으로 작성되었습니다. (2026-11-24)*
+*이 문서는 PDF Master v4.7.0 기준으로 작성되었습니다. (2026-12-23)*
 
 ## 2026-09-23 PROJECT_AUDIT Follow-up Addendum
 
@@ -569,3 +569,18 @@ read specs/001-pdf-master-release-ux/tasks.md
   `pdf_master.spec` hiddenimports에 `_wmi` 추가 + `src/core/win_console.py::suppress_child_console_windows`
   (`main.py`에서 PyQt import 전에 호출, Popen 기본 creationflags에 CREATE_NO_WINDOW). 새 `subprocess` 호출도 자동 적용된다.
   회귀: `tests/test_win_console.py`. 릴리스 v4.5.15.
+
+## 2026-12-23 UI/UX 전면 개선 Addendum (문서 우선 화면)
+
+- 계획·결과: `docs/ui-ux-improvement-plan-2026-12-23.md`. 회귀: `tests/test_ui_ux_improvement_2026_12.py` (창 검사는 별도 프로세스).
+- 좌표: `region_select.py::compute_page_display_rect`/`compute_page_scale`이 QPdfView 실제 배치(가로 가운데·위쪽 정렬,
+  `documentMargins`)를 따른다. `zoomFactor()`는 맞춤 모드에서 갱신되지 않으므로 배율은 `compute_page_scale`로 구할 것.
+  여백·페이지 모드를 바꾸면 영역 교정/글자 넣기 좌표를 반드시 재확인한다.
+- 파일 칸: 자동으로 채운 칸은 새로 연 문서를 따라가고 직접 고른 칸은 유지 (`window_core/active_file.py`).
+- 도구: `src/ui/tool_sections.py`가 구역을 하나만 펼치는 목록으로 바꾼다. 검색은 `tool_finder.py`(Ctrl+K,
+  비슷한 말은 i18n `tool_search_aliases`). 넓은 입력 줄은 `wrap_rows.py`가 폭에 맞춰 줄바꿈한다.
+- 머리줄 `window_core/header.py`, 창 전체 PDF 끌어다 놓기 `window_core/drop_open.py`.
+- 단축키: 메뉴 항목에 있는 단축키를 QShortcut으로 또 등록하지 말 것(둘 다 동작하지 않음).
+- UI 문구에 이모지를 아이콘으로 쓰지 않는다. 휠 전달 테스트는 `QTest.wheelEvent` 사용(`sendEvent`는 부모로 전달되지 않음).
+- 배치 기본값을 바꾸면 `main_window.py`의 `UI_LAYOUT_VERSION`을 올린다(저장된 분할 비율 1회 초기화).
+- 릴리스 v4.7.0.

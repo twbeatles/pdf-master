@@ -27,6 +27,7 @@ from ..main_window_config import (
     AI_AVAILABLE,
 )
 from ..tab_shell import add_tab
+from ..tool_sections import collapse_into_sections
 from ..widgets import FileSelectorWidget
 from .model_choice import _catalog_choices
 
@@ -42,85 +43,17 @@ def setup_ai_tab(self):
     content = QWidget()
     content_layout = QVBoxLayout(content)
 
-    # AI 요약 섹션
-    grp_summary = QGroupBox(tm.get("grp_ai_summary"))
-    l_summary = QVBoxLayout(grp_summary)
-
-    # ⚠️ AI 패키지 미설치 경고 배너
+    # AI 패키지 미설치 경고 배너
     if not AI_AVAILABLE:
         ai_warning = QLabel(tm.get("msg_ai_unavailable"))
         ai_warning.setObjectName("warningBanner")
         ai_warning.setWordWrap(True)
         ai_warning.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        l_summary.addWidget(ai_warning)
-        l_summary.addWidget(QLabel(""))  # 간격
+        content_layout.addWidget(ai_warning)
 
-    # API 키 설정
-    api_layout = QHBoxLayout()
-    api_layout.addWidget(QLabel(tm.get("lbl_api_key")))
-    self.txt_api_key = PasswordLineEdit()
-    # (PasswordLineEdit presets Password echo + view button)
-    self.txt_api_key.setPlaceholderText(tm.get("ph_api_key"))
-    self.txt_api_key.setEnabled(AI_AVAILABLE)
-    saved_key = self._load_api_key_for_ui()
-    if saved_key:
-        self.txt_api_key.setText(saved_key)
-    api_layout.addWidget(self.txt_api_key)
-
-    btn_save_key = PushButton(tm.get("btn_save_key"))
-    btn_save_key.setFixedWidth(70)
-    btn_save_key.setEnabled(AI_AVAILABLE)
-    btn_save_key.clicked.connect(self._save_api_key)
-    api_layout.addWidget(btn_save_key)
-
-    l_summary.addLayout(api_layout)
-
-    # API 키 안내
-    api_hint = QLabel(tm.get("msg_api_hint"))
-    api_hint.setOpenExternalLinks(True)
-    api_hint.setObjectName("desc")
-    api_hint.setWordWrap(True)
-    l_summary.addWidget(api_hint)
-
-    # AI 모델 선택 (자동이면 최신 권장 모델, 새 ID 직접 입력 가능)
-    model_layout = QHBoxLayout()
-    model_layout.addWidget(QLabel(tm.get("lbl_ai_model")))
-    self.cmb_ai_model = EditableComboBox()
-    self.cmb_ai_model.setEditable(True)
-    self.cmb_ai_model.setToolTip(tm.get("tooltip_ai_model"))
-    self.cmb_ai_model.setEnabled(AI_AVAILABLE)
-    self.cmb_ai_model.addItem(tm.get("model_auto_latest"), userData="")
-    for _model_id, _model_label in _catalog_choices():
-        self.cmb_ai_model.addItem(_model_label, userData=_model_id)
-    _saved_model = ""
-    try:
-        _saved_model = self._load_ai_model_for_ui() or ""
-    except Exception:
-        _saved_model = ""
-    if _saved_model:
-        _found = self.cmb_ai_model.findData(_saved_model)
-        if _found >= 0:
-            self.cmb_ai_model.setCurrentIndex(_found)
-        else:
-            self.cmb_ai_model.setCurrentText(_saved_model)
-    else:
-        self.cmb_ai_model.setCurrentIndex(0)
-    try:
-        self.cmb_ai_model.currentIndexChanged.connect(lambda _i: self._save_ai_model())
-        self.cmb_ai_model.editTextChanged.connect(lambda _t: self._save_ai_model())
-    except Exception:
-        logger.debug("AI model combo signal connect failed", exc_info=True)
-    model_layout.addWidget(self.cmb_ai_model)
-
-    btn_refresh_models = PushButton(tm.get("btn_refresh_models"))
-    btn_refresh_models.setEnabled(AI_AVAILABLE)
-    btn_refresh_models.setToolTip(tm.get("tooltip_ai_model"))
-    btn_refresh_models.clicked.connect(self._refresh_ai_models)
-    model_layout.addWidget(btn_refresh_models)
-
-    l_summary.addLayout(model_layout)
-
-    l_summary.addWidget(QLabel(""))  # 간격
+    # AI 요약 섹션
+    grp_summary = QGroupBox(tm.get("grp_ai_summary"))
+    l_summary = QVBoxLayout(grp_summary)
 
     # PDF 파일 선택
     step1 = QLabel(tm.get("step_ai_1"))
@@ -307,8 +240,7 @@ def setup_ai_tab(self):
     self.lbl_keywords_result.setWordWrap(True)
     self.lbl_keywords_result.setStyleSheet("""
         QLabel {
-            background: rgba(79, 140, 255, 0.1);
-            border: 1px solid #4f8cff;
+            border: 1px solid palette(mid);
             border-radius: 8px;
             padding: 10px;
             min-height: 50px;
@@ -323,6 +255,91 @@ def setup_ai_tab(self):
 
     content_layout.addWidget(grp_keywords)
 
+    # AI 연결 설정 (API 키 · 모델). 한 번 해 두면 다시 볼 일이 드물어 따로 둔다.
+    grp_connection = QGroupBox(tm.get("grp_ai_connection"))
+    l_connection = QVBoxLayout(grp_connection)
+
+    # API 키 설정
+    api_layout = QHBoxLayout()
+    api_layout.addWidget(QLabel(tm.get("lbl_api_key")))
+    self.txt_api_key = PasswordLineEdit()
+    # (PasswordLineEdit presets Password echo + view button)
+    self.txt_api_key.setPlaceholderText(tm.get("ph_api_key"))
+    self.txt_api_key.setEnabled(AI_AVAILABLE)
+    saved_key = self._load_api_key_for_ui()
+    if saved_key:
+        self.txt_api_key.setText(saved_key)
+    api_layout.addWidget(self.txt_api_key)
+
+    btn_save_key = PushButton(tm.get("btn_save_key"))
+    btn_save_key.setFixedWidth(70)
+    btn_save_key.setEnabled(AI_AVAILABLE)
+    btn_save_key.clicked.connect(self._save_api_key)
+    api_layout.addWidget(btn_save_key)
+
+    l_connection.addLayout(api_layout)
+
+    # API 키 안내
+    api_hint = QLabel(tm.get("msg_api_hint"))
+    api_hint.setOpenExternalLinks(True)
+    api_hint.setObjectName("desc")
+    api_hint.setWordWrap(True)
+    l_connection.addWidget(api_hint)
+
+    # AI 모델 선택 (자동이면 최신 권장 모델, 새 ID 직접 입력 가능)
+    model_layout = QHBoxLayout()
+    model_layout.addWidget(QLabel(tm.get("lbl_ai_model")))
+    self.cmb_ai_model = EditableComboBox()
+    self.cmb_ai_model.setEditable(True)
+    self.cmb_ai_model.setToolTip(tm.get("tooltip_ai_model"))
+    self.cmb_ai_model.setEnabled(AI_AVAILABLE)
+    self.cmb_ai_model.addItem(tm.get("model_auto_latest"), userData="")
+    for _model_id, _model_label in _catalog_choices():
+        self.cmb_ai_model.addItem(_model_label, userData=_model_id)
+    _saved_model = ""
+    try:
+        _saved_model = self._load_ai_model_for_ui() or ""
+    except Exception:
+        _saved_model = ""
+    if _saved_model:
+        _found = self.cmb_ai_model.findData(_saved_model)
+        if _found >= 0:
+            self.cmb_ai_model.setCurrentIndex(_found)
+        else:
+            self.cmb_ai_model.setCurrentText(_saved_model)
+    else:
+        self.cmb_ai_model.setCurrentIndex(0)
+    try:
+        self.cmb_ai_model.currentIndexChanged.connect(lambda _i: self._save_ai_model())
+        self.cmb_ai_model.editTextChanged.connect(lambda _t: self._save_ai_model())
+    except Exception:
+        logger.debug("AI model combo signal connect failed", exc_info=True)
+    # 모델 이름이 길어도 화면이 옆으로 넘치지 않게 한다.
+    self.cmb_ai_model.setMinimumContentsLength(8)
+    self.cmb_ai_model.setSizeAdjustPolicy(
+        EditableComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+    )
+    model_edit = self.cmb_ai_model.lineEdit()
+    if model_edit is not None:
+        model_edit.setCursorPosition(0)  # 긴 이름은 앞부분부터 보인다
+    model_layout.addWidget(self.cmb_ai_model, 1)
+
+    btn_refresh_models = PushButton(tm.get("btn_refresh_models"))
+    btn_refresh_models.setEnabled(AI_AVAILABLE)
+    btn_refresh_models.setToolTip(tm.get("tooltip_ai_model"))
+    btn_refresh_models.clicked.connect(self._refresh_ai_models)
+    model_layout.addWidget(btn_refresh_models)
+
+    l_connection.addLayout(model_layout)
+
+    # 키가 없으면 먼저 해야 할 일이므로 맨 위에 펼쳐 두고, 있으면 맨 아래에 접어 둔다.
+    if saved_key:
+        content_layout.addWidget(grp_connection)
+    else:
+        content_layout.insertWidget(content_layout.indexOf(grp_summary), grp_connection)
+
+    content.setObjectName("toolPage")
+    collapse_into_sections(self, content_layout, open_first=True)
     content_layout.addStretch()
     scroll.setWidget(content)
     layout.addWidget(scroll)

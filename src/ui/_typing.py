@@ -27,6 +27,19 @@ class MainWindowHost:
     preview_image: Any
     preview_label: Any
     preview_panel: Any
+    preview_meta_label: Any
+    btn_open_pdf: Any
+    btn_undo: Any
+    btn_redo: Any
+    btn_theme: Any
+    tool_finder: Any
+    _tool_sections: list[Any]
+    _reorder_thumb_token: object | None
+    _form_fields_path: str
+    sel_form: Any
+    _sync_undo_buttons: Any
+    _open_found_tool: Any
+    _focus_tool_finder: Any
     preview_focus_bar: Any
     btn_preview_focus: Any
     btn_focus_place_textbox: Any
@@ -243,6 +256,21 @@ class PreviewWidgetHost:
     _refresh_text_placement_overlay: Any
     _refresh_queue_ghost_overlay: Any
     _page_display_rect_in_view: Any
+    _page_scale: Any
+    _screen_pixels_per_point: Any
+    _on_wheel: Any
+    _on_page_key: Any
+    _on_page_input: Any
+    _sync_page_input: Any
+    _sync_zoom_label: Any
+    _sync_empty_state: Any
+    _refresh_overlays: Any
+    page_input: Any
+    page_total_label: Any
+    empty_state: Any
+    toolbar_widget: Any
+    nav_widget: Any
+    _wheel_accumulator: int
     _on_region_selection_finished: Any
     _on_region_selection_cancelled: Any
     _on_text_placement_box_moved: Any

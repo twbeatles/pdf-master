@@ -20,23 +20,44 @@ def compute_page_display_rect(
     scroll_x: float = 0.0,
     scroll_y: float = 0.0,
 ) -> QRectF:
-    """SinglePage + zoomFactor 기준으로 페이지가 그려지는 뷰포트 사각형을 근사한다.
+    """SinglePage 모드의 QPdfView가 페이지를 그리는 뷰포트 사각형.
 
-    QPdfView 내부 레이아웃을 공개 API로 완전히 알 수 없어,
-    zoomFactor·pagePointSize·documentMargins·스크롤 오프셋으로 중심 배치를 가정한다.
+    `zoom_factor`는 PDF 1pt가 차지하는 화면 픽셀 수다(compute_page_scale 참고).
+    QPdfView는 페이지를 가로로는 가운데, 세로로는 위 여백부터 배치한다.
     """
-    zoom = max(0.01, float(zoom_factor))
-    pw = max(1.0, float(page_width_pts) * zoom)
-    ph = max(1.0, float(page_height_pts) * zoom)
-    avail = QRectF(
-        viewport.x() + margin_left,
-        viewport.y() + margin_top,
-        max(1.0, viewport.width() - margin_left - margin_right),
-        max(1.0, viewport.height() - margin_top - margin_bottom),
+    scale = max(0.01, float(zoom_factor))
+    width = max(1.0, float(int(page_width_pts * scale + 0.5)))
+    height = max(1.0, float(int(page_height_pts * scale + 0.5)))
+    total_width = max(viewport.width(), width + margin_left + margin_right)
+    return QRectF(
+        viewport.x() + float(int((total_width - width) / 2.0)) - scroll_x,
+        viewport.y() + margin_top - scroll_y,
+        width,
+        height,
     )
-    x = avail.x() + (avail.width() - pw) / 2.0 - scroll_x
-    y = avail.y() + (avail.height() - ph) / 2.0 - scroll_y
-    return QRectF(x, y, pw, ph)
+
+
+def compute_page_scale(
+    *,
+    zoom_mode: str,
+    zoom_factor: float,
+    pixels_per_point: float,
+    page_width_pts: float,
+    page_height_pts: float,
+    available_width: float,
+    available_height: float,
+) -> float:
+    """화면에 실제로 적용된 배율(픽셀/pt).
+
+    QPdfView.zoomFactor()는 '맞춤' 보기에서 갱신되지 않으므로 직접 계산해야 한다.
+    zoom_mode: "custom" | "fit_width" | "fit_view"
+    """
+    if zoom_mode == "custom":
+        return max(0.01, zoom_factor * pixels_per_point)
+    by_width = available_width / max(1.0, page_width_pts)
+    if zoom_mode == "fit_width":
+        return max(0.01, by_width)
+    return max(0.01, min(by_width, available_height / max(1.0, page_height_pts)))
 
 
 def map_viewport_rect_to_page_points(
@@ -210,6 +231,7 @@ class RegionSelectOverlay(QWidget):
 __all__ = [
     "RegionSelectOverlay",
     "compute_page_display_rect",
+    "compute_page_scale",
     "map_viewport_rect_to_page_points",
     "map_page_points_to_viewport_rect",
     "format_rect_coords",

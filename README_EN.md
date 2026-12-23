@@ -1,4 +1,4 @@
-# PDF Master v4.6.1
+# PDF Master v4.7.0
 
 📑 **All-in-One PDF Editor** — PySide6 Desktop Application
 
@@ -111,9 +111,10 @@
 
 ### 🎨 UI/UX
 - **Dark / Light / Auto Theme** — Glassmorphism design, Auto follows the OS setting live
-- **Zoom / Pan Preview** — Mouse wheel zoom, drag move, print
-- **Preview drag redaction** — In Advanced tab area redact, drag a rectangle on the preview to fill coordinates
-- **Preview drag text insert** — In Edit tab textbox, drag to set position/size and apply font/opacity options
+- **Preview** — Turn pages with the wheel or `PageUp`/`PageDown`, jump by page number, zoom with `Ctrl`+wheel, print
+- **Find a tool** — Search tools by name or a similar word (`Ctrl+K`)
+- **Preview drag redaction** — In More Tools area redact, drag a rectangle on the preview to fill coordinates
+- **Preview drag text insert** — In More Tools Insert Textbox, drag to set position/size and apply font/opacity options
 - **Preview focus / fullscreen** — Collapse the left panel for a large viewer (`F11` cycle) or OS fullscreen (`Ctrl+F11`)
 - **Preview Search / Bookmarks** — Collapsible side panel (`Ctrl+F`)
 - **Thumbnail Grid** — View all pages at a glance
@@ -131,7 +132,7 @@
 
 ### Use the Prebuilt Executable (Windows)
 
-Run `dist/PDF_Master_v4.6.1.exe` directly — no installation required.
+Run `dist/PDF_Master_v4.7.0.exe` directly — no installation required.
 
 ### Run from Source
 
@@ -160,64 +161,56 @@ python main.py
 
 ## 📖 Usage
 
+### Getting started
+1. Click **Open PDF** (`Ctrl+O`) or drop a PDF anywhere on the window.
+2. Pick a tool from the left menu. Click a tool's name to open just that one. If you don't know where it is, type its name in **Find a tool** (`Ctrl+K`).
+3. Tools fill in the PDF you have open and follow along when you open another one. A file you picked yourself stays as is.
+
 ### 1. Merge PDFs
-1. Select the **Merge** tab
-2. Drag & drop files or click **Add Files**
-3. Reorder the list as needed (drag to move)
-4. Click **Merge** → choose a save location
+1. In **Merge PDFs**, drop files or click **Add Files**
+2. Drag to reorder the list
+3. Click **Merge PDFs** → choose a save location
 
-### 2. PDF → Image
-1. Select the **Convert** tab
-2. Select a PDF file
-3. Choose an output format (PNG, JPG, WEBP, etc.)
-4. Set DPI (default: 150 / recommended for high quality: 200–300)
-5. Click **Convert** → choose an output folder
+### 2. PDF to images
+1. In **Convert** → **PDF to Images**, click **Add PDF**
+2. Choose a format (PNG, JPG, WEBP, etc.) and DPI (default 150 / 200–300 for high quality)
+3. Click **Save as Images** → choose an output folder
 
-### 3. Page Operations (Extract / Delete / Rotate)
-1. Select the **Page** tab
-2. Select a PDF file
-3. Extract / Delete: enter a page range (e.g., `1-3, 5, 7-10`)
-4. Rotate: pick an angle and choose the scope:
+### 3. Extract / delete / rotate pages
+1. Pick a tool in **Edit Pages**
+2. Extract / Delete: enter a page range (e.g., `1-3, 5, 7-10`)
+3. Rotate: pick an angle and choose the scope:
    - **All pages** — rotate the entire document
-   - **Selected pages** — `Ctrl` / `Shift`-click thumbnails to choose specific pages
-5. Click **Run** → choose a save location
+   - **Selected pages** — `Ctrl` / `Shift`-click page thumbnails to choose specific pages
+4. Click the tool's run button → choose a save location
 
-### 4. Add Watermark
-1. Select the **Security** tab
-2. Select a PDF file
-3. Enter watermark text
-4. Adjust opacity, font size, rotation, and position (center or tile)
-5. Click **Add Watermark**
+### 4. Reorder pages
+1. In **Reorder**, drag page thumbnails or use **Move up** / **Move down** (click a page to see it in the preview)
+2. Click **Save Order**
 
-### 5. Encrypt / Decrypt PDF
-1. Select the **Security** tab
-2. Select a PDF file
-3. Enter a password (encrypt) or the current password (decrypt)
-4. Click **Encrypt** or **Decrypt**
+### 5. Watermark and password
+- **Mark & Protect** → **Add Watermark**: set text, opacity, size, rotation, and position, then click **Apply Watermark**
+- **Mark & Protect** → **Password · File Size**: enter a password and click **Add Password**
+- To remove a password, find **Remove PDF Password** with `Ctrl+K` and enter the current password
 
-### 6. AI Summary & Chat (Gemini API)
-1. Select the **AI** tab
-2. Enter your Gemini API key and click **Save** (first time only)
-3. Pick an AI model (default **Auto** uses the latest recommended model; you can also type a newer model ID)
-4. Select a PDF file
-5. Choose an action:
-   - **Summary**: pick language (Korean/English) and style (Concise/Detailed/Bullets) → **Summarize**
-   - **Chat**: type a question → **Ask**
-   - **Keywords**: click **Extract Keywords**
+### 6. AI summary and chat (Gemini API)
+1. In **AI Assistant** → **AI Connection**, enter your Gemini API key and click **Save** (first time only)
+2. Pick an AI model (default **Auto** uses the latest recommended model; you can also type a newer model ID)
+3. Choose a tool:
+   - **AI PDF Summary**: pick a language and style → **Run AI Summary**
+   - **PDF Chat**: type a question → **Ask**
+   - **Keyword Extraction**: click **Extract Keywords**
 
-> **Clear Chat** resets only the conversation history for the currently selected PDF.
+> **Clear Current PDF Chat** resets only the conversation for the currently selected PDF.
 
-### 7. Markdown Extraction
-1. Go to **Advanced** tab → **Extract** section → **Markdown**
-2. Choose extraction mode (`auto` / `native` / `text`)
-3. Enable YAML front matter, page markers, or image/table placeholders as needed
-4. Click **Extract Markdown**
+### 7. Save as Markdown
+1. Go to **More Tools** → **Extract** → **Extract Markdown**
+2. Choose a conversion style (Automatic / Keep formatting / Clean text only) and any options
+3. Click **Extract Markdown**
 
-### 8. Batch Processing
-1. Select the **Batch** tab
-2. Add multiple PDF files
-3. Choose an operation (compress, watermark, encrypt, etc.)
-4. Set shared options and click **Batch Run**
+### 8. Batch
+1. Add several PDFs in **Batch**
+2. Choose an operation (compress, watermark, password, etc.) and its options, then click **Start Batch**
 
 ### Change Language
 Menu bar → **Language** (🌐) → **Korean** or **English** → restart the app to apply
@@ -230,8 +223,12 @@ Menu bar → **Language** (🌐) → **Korean** or **English** → restart the a
 |----------|--------|
 | `Ctrl+O` | Open file |
 | `Ctrl+Q` | Quit |
+| `Ctrl+K` | Find a tool |
 | `Ctrl+T` | Toggle dark / light theme |
 | `Ctrl+F` | Open preview search |
+| `PageUp` / `PageDown` | Previous / next page (preview) |
+| `Home` / `End` | First / last page (preview) |
+| `Ctrl`+wheel | Zoom the preview |
 | `F11` | Preview focus ↔ fullscreen ↔ normal cycle |
 | `Ctrl+F11` | Preview fullscreen (enter / exit) |
 | `Esc` | Cancel text placement / region select, then step out of fullscreen and focus |
@@ -241,7 +238,7 @@ Menu bar → **Language** (🌐) → **Korean** or **English** → restart the a
 | `Ctrl+2` | Convert |
 | `Ctrl+3` | Edit Pages |
 | `Ctrl+4` | Reorder |
-| `Ctrl+5` | Watermark & Security |
+| `Ctrl+5` | Mark & Protect |
 | `Ctrl+6` | Batch |
 | `Ctrl+7` | More Tools |
 | `Ctrl+8` | AI Assistant |
@@ -293,7 +290,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-Output: `dist/PDF_Master_v4.6.1.exe` (~30–40 MB)
+Output: `dist/PDF_Master_v4.7.0.exe` (~85 MB)
 
 Type stubs live in the `typings/` directory and are referenced by `pyrightconfig.json`.
 
@@ -303,6 +300,15 @@ Validation baseline: `python -m pytest -q` (one opt-in Gemini smoke may be skipp
 
 ## 📝 Changelog
 
+### v4.7.0
+- **Region selection fixed (important)**: an area dragged on the preview could be applied to a different place in the document. If you used dragging with area redaction or Insert Textbox in an earlier version, please check the resulting files
+- **File fields follow the open document**: tools no longer keep the previous file after you open another PDF. Files you picked yourself stay as they are
+- **Larger preview**: pages are shown about three times wider, and you can move with the wheel, `PageUp`/`PageDown`, or a page number
+- **Tool list and tool search**: only the tool you pick is open, and `Ctrl+K` searches by name or a similar word
+- **Reorder**: page thumbnails and move up/down buttons
+- **Open and undo**: Open PDF, Undo, and Redo buttons at the top, and a PDF can be dropped anywhere on the window
+- **Other fixes**: `Ctrl+O` and `Ctrl+Q` not working, wheel scrolling stopping over number fields, form fields left over from the previous PDF, dropping `.txt` files on the text list, input rows running off the side, and button contrast in the light theme
+- The layout has changed, so the saved panel split is reset once on first launch. Updated to PySide6 6.12.1
 ### v4.6.1
 - **Text-to-PDF unblocked**: corrected the operation spec file key to the UI and worker convention (`files`). In the previous version, running text-to-PDF from the Convert tab failed with a missing-parameter error
 ### v4.6.0

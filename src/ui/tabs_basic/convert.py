@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidgetItem,
     QMessageBox,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -16,11 +17,29 @@ from PySide6.QtWidgets import (
 
 from ...core.constants import SUPPORTED_IMAGE_FORMATS
 from ...core.i18n import tm
-from ..fluent_widgets import PrimaryButton, PushButton, QCheckBox, QComboBox, QSpinBox
+from ..fluent_widgets import (
+    PrimaryButton,
+    PushButton,
+    QCheckBox,
+    QComboBox,
+    QSpinBox,
+    set_fluent_icon,
+)
 from ..tab_shell import add_tab
+from ..tool_sections import collapse_into_sections
 from ..widgets import FileListWidget, ImageListWidget
 
 logger = logging.getLogger(__name__)
+
+
+def _preset_button(icon: str, label: str) -> QPushButton:
+    """이름은 툴팁·접근성으로 알려 주는 아이콘 버튼."""
+    button = QPushButton()
+    button.setObjectName("toolbarIconBtn")
+    button.setToolTip(label)
+    button.setAccessibleName(label)
+    set_fluent_icon(button, icon, fallback_text="...")
+    return button
 
 
 def setup_convert_tab(self):
@@ -68,28 +87,27 @@ def setup_convert_tab(self):
     supported = set(SUPPORTED_IMAGE_FORMATS)
     self.cmb_fmt.addItems([fmt for fmt in preferred_output_formats if fmt in supported])
     opt.addWidget(self.cmb_fmt)
-    opt.addWidget(QLabel(tm.get("lbl_dpi")))
-    self.spn_dpi = QSpinBox()
-    self.spn_dpi.setRange(72, 600)
-    self.spn_dpi.setValue(150)
-    self.spn_dpi.setToolTip(tm.get("tooltip_dpi"))
-    opt.addWidget(self.spn_dpi)
-
     # 프리셋 버튼
-    btn_save_preset = PushButton("💾")
-    btn_save_preset.setToolTip(tm.get("tooltip_save_preset"))
-    btn_save_preset.setFixedWidth(36)
+    btn_save_preset = _preset_button("SAVE", tm.get("tooltip_save_preset"))
     btn_save_preset.clicked.connect(self._save_convert_preset)
     opt.addWidget(btn_save_preset)
 
-    btn_load_preset = PushButton("📂")
-    btn_load_preset.setToolTip(tm.get("tooltip_load_preset"))
-    btn_load_preset.setFixedWidth(36)
+    btn_load_preset = _preset_button("FOLDER", tm.get("tooltip_load_preset"))
     btn_load_preset.clicked.connect(self._load_convert_preset)
     opt.addWidget(btn_load_preset)
 
     opt.addStretch()
     l_img.addLayout(opt)
+    # 한 줄에 모두 두면 좁은 패널에서 옆으로 넘친다.
+    opt_dpi = QHBoxLayout()
+    opt_dpi.addWidget(QLabel(tm.get("lbl_dpi")))
+    self.spn_dpi = QSpinBox()
+    self.spn_dpi.setRange(72, 600)
+    self.spn_dpi.setValue(150)
+    self.spn_dpi.setToolTip(tm.get("tooltip_dpi"))
+    opt_dpi.addWidget(self.spn_dpi)
+    opt_dpi.addStretch()
+    l_img.addLayout(opt_dpi)
 
     b_img = PrimaryButton(tm.get("btn_convert_to_img"))
     b_img.setObjectName("actionBtn")
@@ -130,7 +148,7 @@ def setup_convert_tab(self):
     step_t2p = QLabel(tm.get("step_txt_to_pdf"))
     step_t2p.setObjectName("stepLabel")
     l_t2p.addWidget(step_t2p)
-    self.txt_pdf_list = FileListWidget()
+    self.txt_pdf_list = FileListWidget(extensions=(".txt", ".md"))
     self.txt_pdf_list.setFixedHeight(140)
     l_t2p.addWidget(self.txt_pdf_list)
 
@@ -193,6 +211,8 @@ def setup_convert_tab(self):
 
     # PDF → Word 변환 기능 제거됨 (v4.2)
 
+    content.setObjectName("toolPage")
+    collapse_into_sections(self, content_layout, open_first=True)
     content_layout.addStretch()
     scroll.setWidget(content)
     layout.addWidget(scroll)
@@ -204,7 +224,7 @@ def _add_images(self):
         self, tm.get("dlg_title_img"), "", tm.get("file_filter_images")
     )
     for f in files:
-        item = QListWidgetItem(f"🖼️ {os.path.basename(f)}")
+        item = QListWidgetItem(os.path.basename(f))
         item.setData(Qt.ItemDataRole.UserRole, f)
         item.setToolTip(f)
         self.img_list.addItem(item)

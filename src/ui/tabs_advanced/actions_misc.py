@@ -2,6 +2,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
 from ...core.i18n import tm
+from ...core.path_utils import normalize_path_key
 
 
 def action_detect_fields(self):
@@ -12,6 +13,16 @@ def action_detect_fields(self):
     self.form_fields_list.clear()
     self._form_field_data = {}
     self.run_worker("get_form_fields", file_path=path)
+
+
+def _on_form_pdf_changed(self, path):
+    """다른 PDF를 고르면 이전 PDF에서 읽은 양식 칸을 비운다 (엉뚱한 문서에 채우지 않도록)."""
+    path_key = normalize_path_key(path or "")
+    if path_key == getattr(self, "_form_fields_path", ""):
+        return
+    self._form_fields_path = path_key
+    self.form_fields_list.clear()
+    self._form_field_data = {}
 
 
 def _edit_form_field(self, item):
@@ -28,7 +39,7 @@ def _edit_form_field(self, item):
     )
     if ok:
         self._form_field_data[name] = new_value
-        item.setText(f"📋 {name}: {new_value}")
+        item.setText(f"{name}: {new_value}")
 
 
 def action_fill_form(self):

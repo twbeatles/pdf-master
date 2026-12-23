@@ -151,6 +151,7 @@ __all__ = [
     "notify",
     "resolve_icon",
     "set_button_role",
+    "set_fluent_icon",
     "wrap_page",
 ]
 
@@ -164,6 +165,23 @@ def resolve_icon(name: str):
     if not _FLUENT_WIDGETS or FluentIcon is None:
         return None
     return getattr(FluentIcon, name, None)
+
+
+def set_fluent_icon(button, name: str, *, fallback_text: str = "") -> bool:
+    """Qt 버튼에 Fluent 아이콘을 단다 (테마가 바뀌면 색도 따라 바뀐다).
+
+    Fluent가 없으면 `fallback_text`를 버튼 글자로 써서 빈 버튼이 되지 않게 한다.
+    """
+    icon = resolve_icon(name)
+    if icon is not None:
+        try:
+            button.setIcon(icon.qicon())
+            return True
+        except Exception:
+            logger.debug("set_fluent_icon failed for %s", name, exc_info=True)
+    if fallback_text:
+        button.setText(fallback_text)
+    return False
 
 
 _BUTTON_ROLE_NAMES = {

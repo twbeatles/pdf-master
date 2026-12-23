@@ -29,6 +29,16 @@ class UndoManager:
         self._redo_stack: list[ActionRecord] = []
         self._max_history = max_history
         self._enabled = True
+        # 스택이 바뀔 때 호출 (화면의 실행 취소 버튼 상태 동기화용)
+        self.on_change: Callable[[], None] | None = None
+
+    def _notify_change(self) -> None:
+        if self.on_change is None:
+            return
+        try:
+            self.on_change()
+        except Exception:
+            logger.debug("Undo change callback failed", exc_info=True)
 
     @property
     def can_undo(self) -> bool:
@@ -96,6 +106,7 @@ class UndoManager:
             self._undo_stack.pop(0)
 
         logger.debug(f"Pushed action: {action_type} - {description}")
+        self._notify_change()
 
     def undo(self) -> ActionRecord | None:
         """
@@ -122,6 +133,7 @@ class UndoManager:
                 self._undo_stack.append(record)
                 raise
 
+        self._notify_change()
         return record
 
     def redo(self) -> ActionRecord | None:
@@ -149,6 +161,7 @@ class UndoManager:
                 self._redo_stack.append(record)
                 raise
 
+        self._notify_change()
         return record
 
     def clear(self) -> None:
@@ -156,6 +169,7 @@ class UndoManager:
         self._undo_stack.clear()
         self._redo_stack.clear()
         logger.debug("Undo history cleared")
+        self._notify_change()
 
     def set_enabled(self, enabled: bool) -> None:
         """Undo/Redo 기능 활성화/비활성화"""

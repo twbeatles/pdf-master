@@ -32,8 +32,14 @@ from .progress_overlay import ProgressOverlayWidget
 from .tab_shell import add_action_item
 from .update_mixin import UpdateMixin
 from .widgets import WheelEventFilter
+from .wrap_rows import wrap_wide_rows
 
 logger = logging.getLogger(__name__)
+
+# 기본 배치가 바뀌면 올린다 (저장된 분할 비율·패널 상태를 한 번 초기화)
+UI_LAYOUT_VERSION = 2
+# 기본 배치의 도구 칸 안쪽 폭. 이보다 넓은 옵션 줄은 줄바꿈 배치로 바꾼다.
+MAX_TOOL_ROW_WIDTH = 340
 
 
 def _shutdown_worker_for_close(parent, worker) -> bool:
@@ -122,6 +128,8 @@ class PDFMasterApp(
         self._chat_histories = self._load_chat_histories()
         self._chat_pending_path = None
         self._carrying_active_pdf = False
+        self._tool_sections = []
+        self._migrate_layout_settings()
 
         # v4.0: Undo/Redo 매니저
         self.undo_manager = UndoManager(max_history=50)
@@ -240,7 +248,10 @@ class PDFMasterApp(
         # Preview panel (right side)
         preview_widget = self._create_preview_panel()
         self.content_splitter.addWidget(preview_widget)
-        self.content_splitter.setSizes([700, 500])
+        # 창이 커지면 늘어난 폭은 문서 쪽에 더 준다.
+        self.content_splitter.setStretchFactor(0, 0)
+        self.content_splitter.setStretchFactor(1, 1)
+        self.content_splitter.setSizes([570, 600])
 
         # 사용자 설정 복원
         saved_sizes = self.settings.get("splitter_sizes")
@@ -268,6 +279,9 @@ class PDFMasterApp(
             lambda _index: QTimer.singleShot(0, self._carry_active_pdf_to_visible_tools)
         )
 
+        self.tool_finder.set_targets(self.tabs, self._tool_sections)
+        self.setAcceptDrops(True)
+
         # 레일 하단 액션 (도움말/정보) — 폴백 QTabWidget에서는 no-op
         add_action_item(self.tabs, tm.get("help"), "HELP", self._show_help)
         add_action_item(self.tabs, tm.get("about"), "INFO", self._show_about)
@@ -291,6 +305,11 @@ class PDFMasterApp(
         self.progress_bar.setFixedWidth(200)
         self.progress_bar.setTextVisible(True)
         self.progress_bar.setFormat("%p%")
+        # 진행 중(1~100%)에만 보인다. 0으로 되돌리면 숨는다.
+        self.progress_bar.setVisible(False)
+        self.progress_bar.valueChanged.connect(
+            lambda value: self.progress_bar.setVisible(value > 0)
+        )
         status_layout.addWidget(self.progress_bar)
 
         self.btn_open_folder = QPushButton(tm.get("folder"))
@@ -307,6 +326,8 @@ class PDFMasterApp(
         # 모든 QSpinBox, QComboBox에 휠 필터 설치
         self._install_wheel_filters()
         self._relax_spinbox_min_widths()
+        for section in self._tool_sections:
+            wrap_wide_rows(section.body.layout(), MAX_TOOL_ROW_WIDTH)
         try:  # Fluent ComboBox는 QComboBox 서브클래스가 아니라 별도 설치
             from .fluent_widgets import QComboBox as _FluentComboBox
             from .fluent_widgets import is_fluent_widgets_available
@@ -330,6 +351,21 @@ class PDFMasterApp(
 
         # 포커스 모드 설정 복원 (레이아웃 확정 후)
         QTimer.singleShot(0, self._restore_preview_focus_on_startup)
+
+    def _migrate_layout_settings(self) -> None:
+        """새 화면 배치를 한 번만 기본값으로 적용한다. 이후 사용자가 바꾼 값은 유지한다."""
+        if self.settings.get("ui_layout_version") == UI_LAYOUT_VERSION:
+            return
+        self.settings["ui_layout_version"] = UI_LAYOUT_VERSION
+        self.settings["splitter_sizes"] = None
+        self.settings["splitter_sizes_before_focus"] = None
+        self.settings["preview_search_expanded"] = False
+
+    def dragEnterEvent(self, a0):
+        self._handle_window_drag_enter(a0)
+
+    def dropEvent(self, a0):
+        self._handle_window_drop(a0)
 
     def closeEvent(self, a0):
         """앱 종료 시 리소스 정리 및 설정 저장"""

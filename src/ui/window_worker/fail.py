@@ -67,7 +67,7 @@ def rollback_chat_on_fail(host: Any, msg: str) -> None:
             host._save_chat_histories()
     if hasattr(host, "txt_chat_history"):
         _replace_last_chat_block(
-            host.txt_chat_history, f"<span style='color:#ef4444'>❌ {msg}</span>"
+            host.txt_chat_history, f"<span style='color:#ef4444'>{msg}</span>"
         )
 
 

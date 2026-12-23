@@ -1,5 +1,12 @@
 from .._typing import MainWindowHost
 from .active_file import _carry_active_pdf_to_visible_tools
+from .drop_open import _handle_window_drag_enter, _handle_window_drop
+from .header import (
+    _create_header,
+    _focus_tool_finder,
+    _open_found_tool,
+    _sync_undo_buttons,
+)
 from .menu import (
     _change_language,
     _create_menu_bar,
@@ -27,7 +34,7 @@ from .state import (
     _save_settings_on_exit,
     _save_splitter_state,
 )
-from .theme import _apply_theme, _create_header, _on_system_theme_changed, _toggle_theme
+from .theme import _apply_theme, _on_system_theme_changed, _toggle_theme
 
 
 class MainWindowCoreMixin(MainWindowHost):
@@ -52,6 +59,11 @@ class MainWindowCoreMixin(MainWindowHost):
     _show_shortcuts = _show_shortcuts
     _show_about = _show_about
     _create_header = _create_header
+    _sync_undo_buttons = _sync_undo_buttons
+    _open_found_tool = _open_found_tool
+    _focus_tool_finder = _focus_tool_finder
+    _handle_window_drag_enter = _handle_window_drag_enter
+    _handle_window_drop = _handle_window_drop
     _toggle_theme = _toggle_theme
     _apply_theme = _apply_theme
     _on_system_theme_changed = _on_system_theme_changed

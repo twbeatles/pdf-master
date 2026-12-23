@@ -42,6 +42,8 @@ class PreviewDocumentApiMixin(PreviewWidgetHost):
             except Exception:
                 logger.debug("Failed to close previous preview document", exc_info=True)
 
+        self._sync_empty_state()
+        self._sync_zoom_label()
         self.btn_print.setEnabled(document is not None and self._total_pages > 0)
         self.btn_page_setup.setEnabled(document is not None and self._total_pages > 0)
         _ = path

@@ -43,8 +43,8 @@ window.show()
 contents = [w for w in window.findChildren(QWidget)
             if w.objectName() == "advancedContent"]
 assert len(contents) == 4, len(contents)
-for mode, expected in [("light", "#ffffff"), ("dark", "#141922"),
-                       ("light", "#ffffff")]:
+for mode, expected in [("light", "#f8fafc"), ("dark", "#0a0e14"),
+                       ("light", "#f8fafc")]:
     window.settings["theme"] = mode
     window._apply_theme()
     app.processEvents()

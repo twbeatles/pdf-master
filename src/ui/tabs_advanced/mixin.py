@@ -62,6 +62,7 @@ from .actions_markup import (
 )
 from .actions_misc import (
     _edit_form_field,
+    _on_form_pdf_changed,
     action_add_attachment,
     action_compare_pdfs,
     action_copy_pages,
@@ -91,6 +92,7 @@ from .helpers import (
 
 class MainWindowTabsAdvancedMixin(MainWindowHost):
     _normalize_page_input = _normalize_page_input
+    _on_form_pdf_changed = _on_form_pdf_changed
     _parse_freehand_strokes = _parse_freehand_strokes
     _parse_bookmark_lines = _parse_bookmark_lines
     setup_advanced_tab = setup_advanced_tab

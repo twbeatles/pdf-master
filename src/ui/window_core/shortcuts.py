@@ -26,8 +26,8 @@ def _install_wheel_filters(self):
 def _setup_shortcuts(self):
     """Keyboard shortcuts"""
     self._app_shortcuts = [
-        QShortcut(QKeySequence("Ctrl+O"), self, self._shortcut_open_file),
-        QShortcut(QKeySequence("Ctrl+Q"), self, self.close),
+        # Ctrl+O/Ctrl+Q는 메뉴 항목이 갖는다. 여기서도 등록하면 둘 다 동작하지 않는다.
+        QShortcut(QKeySequence("Ctrl+K"), self, self._focus_tool_finder),
         QShortcut(QKeySequence("Ctrl+T"), self, self._toggle_theme),
         QShortcut(QKeySequence("Ctrl+Z"), self, self._undo_action),
         QShortcut(QKeySequence("Ctrl+Y"), self, self._redo_action),
@@ -51,9 +51,9 @@ def _setup_shortcuts(self):
 def _relax_spinbox_min_widths(self):
     """Fluent 숫자 입력칸의 기본 최소 폭이 넓어 한 줄 배치가 패널을 넘친다. 줄어들 수 있게 한다."""
     for widget in self.findChildren(QDoubleSpinBox):
-        widget.setMinimumWidth(124)
+        widget.setMinimumWidth(132)
     for widget in self.findChildren(QSpinBox):
-        widget.setMinimumWidth(110)
+        widget.setMinimumWidth(132)
 
 
 def _shortcut_open_file(self):

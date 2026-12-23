@@ -58,12 +58,7 @@ def setup_merge_tab(self):
 
     b_del = PushButton(tm.get("btn_remove_sel"))
     b_del.setObjectName("secondaryBtn")
-    b_del.clicked.connect(
-        lambda: [
-            self.merge_list.takeItem(self.merge_list.row(i))
-            for i in self.merge_list.selectedItems()
-        ]
-    )
+    b_del.clicked.connect(lambda: self.merge_list.remove_selected())
 
     b_clr = PushButton(tm.get("btn_clear_merge"))
     b_clr.setObjectName("secondaryBtn")
@@ -92,7 +87,7 @@ def _merge_add_files(self):
         self, tm.get("dlg_title_pdf"), "", "PDF (*.pdf)"
     )
     for f in files:
-        item = QListWidgetItem(f"📄 {os.path.basename(f)}")
+        item = QListWidgetItem(os.path.basename(f))
         item.setData(Qt.ItemDataRole.UserRole, f)
         item.setToolTip(f)
         self.merge_list.addItem(item)

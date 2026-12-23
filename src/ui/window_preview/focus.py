@@ -90,7 +90,7 @@ def _set_preview_focus_mode(self, enabled: bool) -> None:
             except Exception:
                 logger.debug("Failed to restore splitter sizes", exc_info=True)
         else:
-            splitter.setSizes([650, 450])
+            splitter.setSizes([570, 600])
 
     _sync_preview_focus_chrome(self)
     _persist_preview_layout_settings(self)
@@ -212,15 +212,6 @@ def _sync_preview_focus_chrome(self) -> None:
     bar = getattr(self, "preview_focus_bar", None)
     if bar is not None:
         bar.setVisible(focused or fullscreen)
-
-    panel = getattr(self, "preview_panel", None)
-    if panel is not None and hasattr(panel, "setTitle"):
-        if fullscreen:
-            panel.setTitle(tm.get("preview_title_fullscreen"))
-        elif focused:
-            panel.setTitle(tm.get("preview_title_focus"))
-        else:
-            panel.setTitle(tm.get("preview_title"))
 
 
 def _on_preview_focus_escape(self) -> None:

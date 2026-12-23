@@ -213,7 +213,7 @@ def _update_recent_menu_bar(self):
     else:
         for path in recent[:10]:
             if os.path.exists(path):
-                action = self.recent_menu_bar.addAction(f"📄 {os.path.basename(path)}")
+                action = self.recent_menu_bar.addAction(os.path.basename(path))
                 action.triggered.connect(
                     lambda checked, p=path: self._update_preview(p)
                 )
@@ -221,12 +221,17 @@ def _update_recent_menu_bar(self):
 
 def _show_shortcuts(self):
     """단축키 안내 대화상자"""
-    shortcuts_text = f"""📑 {APP_NAME} v{VERSION} - {tm.get("shortcuts")}
+    shortcuts_text = f"""{APP_NAME} v{VERSION} - {tm.get("shortcuts")}
 
 {tm.get("shortcut_open")}
+{tm.get("shortcut_tool_finder")}
+{tm.get("shortcut_undo_redo")}
 {tm.get("shortcut_exit")}
 {tm.get("shortcut_theme")}
 {tm.get("shortcut_preview_search")}
+{tm.get("shortcut_page_keys")}
+{tm.get("shortcut_zoom")}
+{tm.get("shortcut_focus")}
 {tm.get("shortcut_tabs")}
 {tm.get("shortcut_help")}"""
     QMessageBox.information(self, tm.get("shortcuts"), shortcuts_text)
@@ -234,7 +239,7 @@ def _show_shortcuts(self):
 
 def _show_about(self):
     """정보 대화상자"""
-    about_text = f"""📑 {APP_NAME} v{VERSION}
+    about_text = f"""{APP_NAME} v{VERSION}
 
 {tm.get("about_desc")}
 
@@ -246,7 +251,7 @@ def _show_help(self):
     QMessageBox.information(
         self,
         tm.get("help_title"),
-        f"""📑 {APP_NAME} v{VERSION}
+        f"""{APP_NAME} v{VERSION}
 
 {tm.get("help_intro")}
 

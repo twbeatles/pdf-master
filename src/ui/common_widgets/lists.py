@@ -5,7 +5,15 @@ import os
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent
+from PySide6.QtGui import (
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QListWidget,
@@ -17,20 +25,62 @@ from .validators import _item_user_data, _item_user_path, is_valid_pdf
 logger = logging.getLogger(__name__)
 
 
-class FileListWidget(QListWidget):
-    """다중 파일 드래그 앤 드롭 리스트 (PDF)"""
+class _HintedListWidget(QListWidget):
+    """비어 있을 때 할 일을 알려 주고, Delete 키로 고른 항목을 빼는 목록."""
+
+    def __init__(self, hint_key: str):
+        super().__init__()
+        from ...core.i18n import tm
+
+        self._empty_hint = tm.get(hint_key)
+        self.setAccessibleDescription(self._empty_hint)
+
+    def paintEvent(self, e: QPaintEvent | None):
+        super().paintEvent(e)
+        viewport = self.viewport()
+        if self.count() > 0 or viewport is None:
+            return
+        painter = QPainter(viewport)
+        color = self.palette().color(self.foregroundRole())
+        color.setAlpha(170)
+        painter.setPen(color)
+        painter.drawText(
+            viewport.rect().adjusted(16, 8, -16, -8),
+            int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+            self._empty_hint,
+        )
+        painter.end()
+
+    def keyPressEvent(self, e: QKeyEvent | None):
+        if e is not None and e.key() == Qt.Key.Key_Delete and self.selectedItems():
+            self.remove_selected()
+            e.accept()
+            return
+        super().keyPressEvent(e)
+
+    def remove_selected(self) -> None:
+        for item in self.selectedItems():
+            self.takeItem(self.row(item))
+
+
+class FileListWidget(_HintedListWidget):
+    """다중 파일 드래그 앤 드롭 리스트 (기본 PDF, `extensions`로 다른 형식 지정)"""
 
     fileAdded = Signal(str)  # 파일 추가 시그널
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, extensions: tuple[str, ...] = (".pdf",)):
+        self.extensions = tuple(ext.lower() for ext in extensions)
+        is_pdf = self.extensions == (".pdf",)
+        super().__init__("hint_empty_pdf_list" if is_pdf else "hint_empty_text_list")
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setMinimumHeight(140)
         from ...core.i18n import tm
 
-        self.setToolTip(tm.get("tooltip_pdf_list_drop"))
+        self.setToolTip(
+            tm.get("tooltip_pdf_list_drop" if is_pdf else "tooltip_text_list_drop")
+        )
 
     def dragEnterEvent(self, e: QDragEnterEvent | None):
         mime_data = e.mimeData() if e is not None else None
@@ -38,7 +88,7 @@ class FileListWidget(QListWidget):
             if e is not None:
                 e.acceptProposedAction()
             self.setStyleSheet(
-                "QListWidget { border: 2px solid #4f8cff; background: rgba(79, 140, 255, 0.05); }"
+                "QListWidget { border: 1px solid #4f8cff; }"
             )
         else:
             super().dragEnterEvent(e)
@@ -70,12 +120,12 @@ class FileListWidget(QListWidget):
                 # 폴더인 경우 내부 PDF 모두 추가
                 if os.path.isdir(path):
                     for filename in os.listdir(path):
-                        if filename.lower().endswith(".pdf"):
+                        if filename.lower().endswith(self.extensions):
                             file_path = os.path.join(path, filename)
                             if self._add_pdf_item(file_path):
                                 last_path = file_path
-                # PDF 파일인 경우
-                elif path.lower().endswith(".pdf"):
+                # 받는 형식의 파일인 경우
+                elif path.lower().endswith(self.extensions):
                     if self._add_pdf_item(path):
                         last_path = path
 
@@ -85,15 +135,15 @@ class FileListWidget(QListWidget):
             super().dropEvent(event)
 
     def _add_pdf_item(self, path: str) -> bool:
-        """PDF 항목 추가 (중복 체크 및 유효성 검사 포함), 성공 시 True 반환"""
+        """파일 항목 추가 (중복 체크 및 유효성 검사 포함), 성공 시 True 반환"""
         # 유효성 검사
-        if not is_valid_pdf(path):
+        if path.lower().endswith(".pdf") and not is_valid_pdf(path):
             return False
 
         # 중복 체크
         exists = any(_item_user_path(self.item(i)) == path for i in range(self.count()))
         if not exists:
-            item = QListWidgetItem(f"📄 {os.path.basename(path)}")
+            item = QListWidgetItem(os.path.basename(path))
             item.setData(Qt.ItemDataRole.UserRole, path)
             item.setToolTip(path)
             self.addItem(item)
@@ -110,19 +160,19 @@ class FileListWidget(QListWidget):
     def add_file(self, path: str):
         """파일 추가 (중복 체크 포함)"""
         path = str(path)
-        if not path.lower().endswith(".pdf"):
+        if not path.lower().endswith(self.extensions):
             return
         if self._add_pdf_item(path):
             self.fileAdded.emit(path)
 
 
-class ImageListWidget(QListWidget):
+class ImageListWidget(_HintedListWidget):
     """이미지 파일 드래그 앤 드롭 리스트"""
 
     IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff", ".webp")
 
     def __init__(self):
-        super().__init__()
+        super().__init__("hint_empty_image_list")
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -136,7 +186,7 @@ class ImageListWidget(QListWidget):
         if mime_data is not None and mime_data.hasUrls():
             if e is not None:
                 e.acceptProposedAction()
-            self.setStyleSheet("QListWidget { border: 2px solid #00d9a0; }")
+            self.setStyleSheet("QListWidget { border: 1px solid #4f8cff; }")
         else:
             super().dragEnterEvent(e)
 
@@ -168,7 +218,7 @@ class ImageListWidget(QListWidget):
                         for i in range(self.count())
                     )
                     if not exists:
-                        item = QListWidgetItem(f"🖼️ {os.path.basename(path)}")
+                        item = QListWidgetItem(os.path.basename(path))
                         item.setData(Qt.ItemDataRole.UserRole, path)
                         item.setToolTip(path)
                         self.addItem(item)

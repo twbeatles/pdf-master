@@ -11,26 +11,49 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.i18n import tm
+from ..common_widgets.elided_label import ElidedLabel
 from ..zoomable_preview import ZoomablePreviewWidget
 
 logger = logging.getLogger(__name__)
 
 
+def set_preview_status(self, text: str, meta: str = "", tooltip: str = "") -> None:
+    """미리보기 머리줄 문구. 열린 문서가 없을 때는 본문의 안내와 겹치므로 숨긴다."""
+    self.preview_label.setText(text)
+    if hasattr(self.preview_label, "setToolTip"):
+        self.preview_label.setToolTip(tooltip or text)
+    if hasattr(self.preview_label, "setVisible"):
+        idle = text == tm.get("preview_default")
+        self.preview_label.setVisible(not idle)
+        button = getattr(self, "btn_preview_focus", None)
+        if button is not None:
+            button.setVisible(not idle)
+    meta_label = getattr(self, "preview_meta_label", None)
+    if meta_label is not None:
+        meta_label.setText(meta)
+
+
 def _create_preview_panel(self):
-    panel = QGroupBox(tm.get("preview_title"))
+    panel = QGroupBox()
+    panel.setObjectName("previewPanel")
+    panel.setAccessibleName(tm.get("preview_title"))
     self.preview_panel = panel
     layout = QVBoxLayout(panel)
-    layout.setSpacing(10)
+    layout.setContentsMargins(10, 8, 10, 8)
+    layout.setSpacing(8)
 
-    # 헤더: 상태 라벨 + 포커스 토글
+    # 헤더 한 줄: 파일 이름 · 쪽수/크기 · 크게 보기
     header = QHBoxLayout()
-    self.preview_label = QLabel(tm.get("preview_default"))
+    self.preview_label = ElidedLabel(tm.get("preview_default"))
+    self.preview_label.setObjectName("previewFileName")
     self.preview_label.setAlignment(
         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
     )
-    self.preview_label.setWordWrap(True)
-    self.preview_label.setMaximumHeight(120)
     header.addWidget(self.preview_label, 1)
+
+    self.preview_meta_label = QLabel("")
+    self.preview_meta_label.setObjectName("desc")
+    header.addWidget(self.preview_meta_label)
 
     self.btn_preview_focus = QPushButton(tm.get("btn_preview_focus_enter"))
     self.btn_preview_focus.setObjectName("toolbarSecondaryBtn")
@@ -44,6 +67,7 @@ def _create_preview_panel(self):
     self.preview_image.pageChanged.connect(self._on_preview_page_requested)
     self.preview_image.printRequested.connect(self._print_current_preview)
     self.preview_image.pageSetupRequested.connect(self._open_page_setup)
+    self.preview_image.openRequested.connect(self._shortcut_open_file)
     self.preview_image.searchVisibilityChanged.connect(
         self._on_preview_search_visibility_changed
     )
@@ -85,6 +109,7 @@ def _create_preview_panel(self):
     self.btn_print_preview = self.preview_image.btn_print
 
     self._set_preview_navigation_enabled(False)
+    set_preview_status(self, tm.get("preview_default"))
     return panel
 
 

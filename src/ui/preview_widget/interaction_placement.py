@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QEvent, QRect, QRectF
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeyEvent, QWheelEvent
 
 from .._typing import PreviewWidgetHost
 from .region_select import (
@@ -112,6 +112,13 @@ class PreviewPlacementInteractionMixin(PreviewWidgetHost):
                     self._refresh_text_placement_overlay()
                 if self._queue_ghost_boxes:
                     self._refresh_queue_ghost_overlay()
+                self._sync_zoom_label()
+        elif isinstance(a1, QWheelEvent):
+            if a0 is self.pdf_view.viewport() and self._on_wheel(a1):
+                return True
+        elif a1 is not None and a1.type() == QEvent.Type.KeyPress:
+            if a0 is self.pdf_view and isinstance(a1, QKeyEvent) and self._on_page_key(a1):
+                return True
         return super().eventFilter(a0, a1)
 
     def _refresh_text_placement_overlay(self) -> None:
@@ -139,7 +146,7 @@ class PreviewPlacementInteractionMixin(PreviewWidgetHost):
         )
         if view_rect is None:
             return
-        zoom = float(self.pdf_view.zoomFactor() or 1.0)
+        zoom = self._page_scale()
         font_px = max(8, int(round(self._text_placement_fontsize * zoom)))
         # 화면 픽셀 기준 최소 크기 (PDF 포인트 최소와 대략 정합)
         min_h_pts = max(14.0, float(self._text_placement_fontsize) * 1.4 + 4.0)

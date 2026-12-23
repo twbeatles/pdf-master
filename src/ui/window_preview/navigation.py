@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QMessageBox
 from ...core.i18n import tm
 from ...core.optional_deps import fitz
 from ..widgets import ToastWidget
+from .panel import set_preview_status
 
 logger = logging.getLogger(__name__)
 
@@ -250,9 +251,9 @@ def _render_preview_page(self):
     doc, locked_state = self._ensure_preview_document(self._current_preview_path)
     if not doc:
         if locked_state == "wrong":
-            self.preview_label.setText(tm.get("preview_password_wrong"))
+            set_preview_status(self, tm.get("preview_password_wrong"))
         elif locked_state == "cancelled":
-            self.preview_label.setText(tm.get("preview_encrypted"))
+            set_preview_status(self, tm.get("preview_encrypted"))
         self._reset_preview_state(close_doc=False)
         return
 

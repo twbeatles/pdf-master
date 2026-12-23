@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
 )
+
+from ..fluent_widgets import resolve_icon
 
 logger = logging.getLogger(__name__)
 
@@ -30,62 +33,59 @@ class ToastWidget(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 
-        # 색상 맵
-        colors = {
-            "success": ("#00d9a0", "#0a3a2a"),
-            "error": ("#ff6b6b", "#3a1a1a"),
-            "warning": ("#ffb347", "#3a2a1a"),
-            "info": ("#5dade2", "#1a2a3a"),
+        # 종류는 왼쪽 아이콘 색으로만 구분하고, 글자는 항상 읽기 쉬운 밝은 색을 쓴다.
+        accents = {
+            "success": ("#34d399", "COMPLETED"),
+            "error": ("#ff8a8a", "INFO"),
+            "warning": ("#fbbf24", "INFO"),
+            "info": ("#7fb3ff", "INFO"),
         }
-        fg, bg = colors.get(toast_type, colors["info"])
-
-        # 아이콘 맵
-        icons = {"success": "✅", "error": "❌", "warning": "⚠️", "info": "ℹ️"}
-        icon = icons.get(toast_type, "ℹ️")
-
-        # 향상된 스타일 (v4.1)
-        self.setStyleSheet(f"""
-            ToastWidget {{
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 {bg}, stop:1 rgba(0,0,0,0.95));
-                border: 2px solid {fg};
-                border-radius: 12px;
-            }}
+        accent, icon_name = accents.get(toast_type, accents["info"])
+        self.setStyleSheet("""
+            ToastWidget {
+                background: #1c2432;
+                border: 1px solid #3d4a5f;
+                border-radius: 8px;
+            }
         """)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(12)
 
-        icon_label = QLabel(icon)
-        icon_label.setStyleSheet("font-size: 22px; background: transparent;")
-        layout.addWidget(icon_label)
+        icon_label = QLabel()
+        icon_label.setStyleSheet("background: transparent;")
+        fluent_icon = resolve_icon(icon_name)
+        if fluent_icon is not None:
+            icon_label.setPixmap(
+                fluent_icon.icon(color=QColor(accent)).pixmap(QSize(20, 20))
+            )
+            layout.addWidget(icon_label)
 
         msg_label = QLabel(message)
-        msg_label.setStyleSheet(f"""
-            color: {fg};
+        msg_label.setStyleSheet("""
+            color: #f0f4f8;
             font-size: 13px;
             font-weight: 600;
             background: transparent;
-            letter-spacing: 0.3px;
         """)
         msg_label.setWordWrap(True)
         layout.addWidget(msg_label, 1)
 
         close_btn = QPushButton("×")
         close_btn.setFixedSize(26, 26)
-        close_btn.setStyleSheet(f"""
-            QPushButton {{
+        close_btn.setStyleSheet("""
+            QPushButton {
                 background: transparent;
-                color: {fg};
+                color: #cbd5e1;
                 border: none;
                 font-size: 20px;
                 font-weight: bold;
-                border-radius: 13px;
-            }}
-            QPushButton:hover {{
+                border-radius: 6px;
+            }
+            QPushButton:hover {
                 background: rgba(255,255,255,0.15);
-            }}
+            }
         """)
         close_btn.clicked.connect(self.close_toast)
         layout.addWidget(close_btn)

@@ -25,6 +25,7 @@ def build_sec_8(self, layout) -> None:
     self.form_fields_list.setToolTip(tm.get("tooltip_form_list"))
     self.form_fields_list.itemDoubleClicked.connect(self._edit_form_field)
     l_form.addWidget(self.form_fields_list)
+    self.sel_form.pathChanged.connect(self._on_form_pdf_changed)
     btn_form_layout = QHBoxLayout()
     b_detect = PushButton(tm.get("btn_detect_fields"))
     b_detect.clicked.connect(self.action_detect_fields)

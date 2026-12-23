@@ -35,6 +35,7 @@ def setup_batch_tab(self):
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     content = QWidget()
+    content.setObjectName("toolPage")
     content_layout = QVBoxLayout(content)
 
     guide = QLabel(tm.get("guide_batch"))
@@ -202,7 +203,7 @@ def _batch_add_files(self):
         self, tm.get("dlg_title_pdf"), "", "PDF (*.pdf)"
     )
     for f in files:
-        item = QListWidgetItem(f"📄 {os.path.basename(f)}")
+        item = QListWidgetItem(os.path.basename(f))
         item.setData(Qt.ItemDataRole.UserRole, f)
         item.setToolTip(f)
         self.batch_list.addItem(item)
@@ -214,7 +215,7 @@ def _batch_add_folder(self):
         for f in os.listdir(folder):
             if f.lower().endswith(".pdf"):
                 path = os.path.join(folder, f)
-                item = QListWidgetItem(f"📄 {f}")
+                item = QListWidgetItem(f"{f}")
                 item.setData(Qt.ItemDataRole.UserRole, path)
                 item.setToolTip(path)
                 self.batch_list.addItem(item)

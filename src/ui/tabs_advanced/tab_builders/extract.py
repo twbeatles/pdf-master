@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from ....core.i18n import tm
 from ...fluent_widgets import PrimaryButton, PushButton, QCheckBox, QComboBox
+from ...tool_sections import collapse_into_sections
 from ...widgets import FileSelectorWidget
 
 
@@ -130,6 +131,7 @@ def _create_extract_subtab(self):
     l_md.addWidget(b_md)
     layout.addWidget(grp_md)
 
+    collapse_into_sections(self, layout)
     layout.addStretch()
     scroll.setWidget(content)
     main_layout = QVBoxLayout(widget)
