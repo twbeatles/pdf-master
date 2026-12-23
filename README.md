@@ -290,7 +290,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-빌드 결과: `dist/PDF_Master_v4.7.0.exe` (~85 MB)
+빌드 결과: `dist/PDF_Master_v4.7.0.exe` (~64MB)
 
 타입 스텁은 `typings/` 디렉터리에 있으며 `pyrightconfig.json`에서 참조합니다.
 
