@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QGroupBox,
-    QHBoxLayout,
     QLabel,
     QScrollArea,
     QVBoxLayout,
@@ -100,8 +99,12 @@ def _create_extract_subtab(self):
     self.sel_md = FileSelectorWidget()
     self.sel_md.pathChanged.connect(self._update_preview)
     l_md.addWidget(self.sel_md)
-    md_mode_row = QHBoxLayout()
-    md_mode_row.addWidget(QLabel(tm.get("lbl_markdown_mode")))
+    # 좁은 도구 칸에서 옆으로 넘치지 않도록 라벨과 콤보를 세로로 쌓는다.
+    # QHBoxLayout + WrapLayout 조합은 라벨+콤보를 한 묶음으로 묶어
+    # 대체 폰트처럼 글자 폭이 넓어지면 최소 폭이 뷰포트를 넘긴다.
+    md_mode_label = QLabel(tm.get("lbl_markdown_mode"))
+    md_mode_label.setWordWrap(True)
+    l_md.addWidget(md_mode_label)
     self.cmb_md_mode = QComboBox()
     markdown_modes = [
         (tm.get("markdown_mode_auto"), "auto"),
@@ -110,9 +113,7 @@ def _create_extract_subtab(self):
     ]
     for label, value in markdown_modes:
         self.cmb_md_mode.addItem(label, userData=value)
-    md_mode_row.addWidget(self.cmb_md_mode)
-    md_mode_row.addStretch()
-    l_md.addLayout(md_mode_row)
+    l_md.addWidget(self.cmb_md_mode)
     self.chk_md_front_matter = QCheckBox(tm.get("chk_markdown_front_matter"))
     self.chk_md_front_matter.setChecked(False)
     l_md.addWidget(self.chk_md_front_matter)
