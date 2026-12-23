@@ -11,17 +11,25 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from _deps import require_pymupdf, require_pyside6
 
 ROOT = Path(__file__).resolve().parents[1]
 EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\ufe0f]")
 
 
-def _run(script: str) -> None:
+def _run(script: str, lang: str = "ko") -> None:
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=ROOT,
-        env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONIOENCODING": "utf-8"},
+        env={
+            **os.environ,
+            "QT_QPA_PLATFORM": "offscreen",
+            # 글꼴이 없으면 대체 글꼴 폭으로 계산되어 배치 검사가 실제 화면과 달라진다.
+            "QT_QPA_FONTDIR": str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"),
+            "PYTHONIOENCODING": "utf-8",
+            "UI_TEST_LANG": lang,
+        },
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -59,10 +67,15 @@ def wheel(target, dy, mods=Qt.KeyboardModifier.NoModifier):
 def key(target, k):
     QApplication.sendEvent(target, QKeyEvent(QEvent.Type.KeyPress, k, Qt.KeyboardModifier.NoModifier))
 app = QApplication([])
+from PySide6.QtGui import QFont
+app.setFont(QFont("Malgun Gothic", 9))
+from src.core.i18n import tm
+tm.active_lang_code = os.environ["UI_TEST_LANG"]
 """
 
 
-def test_window_flows():
+@pytest.mark.parametrize("lang", ["ko", "en"])
+def test_window_flows(lang):
     require_pyside6()
     require_pymupdf()
     _run(
@@ -168,7 +181,8 @@ w._move_reorder_page(1); assert order() == [1, 0, 2, 3, 4]
 w._show_reorder_page_in_preview(w.reorder_list.item(4)); pump()
 assert view.page_label.text() == "5 / 5"
 print("ALL OK"); sys.stdout.flush(); os._exit(0)
-"""
+""",
+        lang,
     )
 
 
