@@ -1,6 +1,7 @@
 import logging
 import os
 import shutil
+import tempfile
 
 from PySide6.QtWidgets import QMessageBox
 
@@ -9,6 +10,28 @@ from ...core.undo_manager import UndoRestoreError
 from ..widgets import ToastWidget
 
 logger = logging.getLogger(__name__)
+
+
+def _replace_from_backup(host, backup_path: str, target_path: str) -> None:
+    fd, temp_path = tempfile.mkstemp(
+        prefix=".pdf_master_", suffix=".tmp.pdf", dir=os.path.dirname(os.path.abspath(target_path))
+    )
+    os.close(fd)
+    try:
+        shutil.copy2(backup_path, temp_path)
+        if getattr(host, "_current_preview_path", None) and (
+            os.path.normcase(os.path.abspath(host._current_preview_path))
+            == os.path.normcase(os.path.abspath(target_path))
+        ):
+            host._close_preview_document()
+        try:
+            os.replace(temp_path, target_path)
+        except OSError:
+            host._update_preview(target_path)
+            raise
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
 def _create_backup_for_undo(self, source_path: str) -> str:
@@ -71,7 +94,7 @@ def _restore_from_backup(self, state: dict):
         )
         raise UndoRestoreError(f"Undo: Backup not found: {backup_path}")
     try:
-        shutil.copy2(backup_path, target_path)
+        _replace_from_backup(self, backup_path, target_path)
         logger.info(f"Restored from backup: {target_path}")
         # 미리보기 갱신
         self._update_preview(target_path)
@@ -105,7 +128,8 @@ def _redo_from_output(self, state: dict):
         )
         raise UndoRestoreError(f"Redo: Backup not found: {output_path}")
     try:
-        shutil.copy2(output_path, target_path)
+        if output_path != target_path:
+            _replace_from_backup(self, output_path, target_path)
         logger.info("Redo applied: %s", target_path)
         self._update_preview(target_path)
         toast = ToastWidget(

@@ -6,7 +6,8 @@ DEFAULT_SAVE_PROFILE = "fast"
 DEFAULT_COMPRESSION_SAVE_PROFILE = "compact"
 
 SAVE_PROFILES: dict[str, dict[str, Any]] = {
-    "fast": {},
+    # garbage=1: 연결이 끊긴 객체(지운 쪽·메모·원문)를 결과 파일에 남기지 않는다
+    "fast": {"garbage": 1},
     "compact": {
         "garbage": 4,
         "deflate": True,

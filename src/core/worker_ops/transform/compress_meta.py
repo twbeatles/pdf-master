@@ -123,7 +123,8 @@ class WorkerTransformCompressMetaMixin(WorkerHost):
         try:
             meta = cast(dict[str, Any], doc.metadata or {})
             for key, value in new_meta.items():
-                if value:
+                # 빈 문자열은 '지우기', None은 '변경 없음'
+                if value is not None:
                     meta[key] = value
             doc.set_metadata(meta)
             self._atomic_pdf_save(doc, output_path)

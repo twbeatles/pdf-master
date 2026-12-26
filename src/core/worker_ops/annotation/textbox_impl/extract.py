@@ -7,6 +7,7 @@ import logging
 from ...._typing import WorkerHost
 from ....optional_deps import fitz
 from ....worker_runtime.args import _as_int, _as_str
+from ..._pdf_helpers import display_rect_to_page
 from .args import rect_from_source
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,10 @@ class WorkerTextboxExtractMixin(WorkerHost):
             text = ""
             if not clip.is_empty:
                 try:
-                    text = (page.get_text("text", clip=clip) or "").strip()
+                    text = (
+                        page.get_text("text", clip=display_rect_to_page(page, clip))
+                        or ""
+                    ).strip()
                 except Exception:
                     logger.debug("extract_text_in_rect get_text failed", exc_info=True)
                     text = ""

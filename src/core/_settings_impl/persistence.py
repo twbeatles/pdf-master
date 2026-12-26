@@ -95,7 +95,7 @@ def load_settings():
                 )
                 settings["ai_model"] = _normalize_ai_model(settings.get("ai_model"))
                 return settings
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, UnicodeError) as e:
             # 손상된 설정 파일 백업
             backup_path = (
                 f"{settings_file}.backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}"

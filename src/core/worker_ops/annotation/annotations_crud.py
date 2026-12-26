@@ -9,6 +9,11 @@ from ...worker_runtime.args import (
     _as_int,
     _as_str,
 )
+from .._pdf_helpers import (
+    display_point_to_page,
+    display_rect_to_page,
+    page_rotation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +43,18 @@ class WorkerAnnotationCrudMixin(WorkerHost):
             annot = None
             try:
                 if annot_type in ("text", "sticky"):
-                    annot = page.add_text_annot(fitz.Point(point[0], point[1]), text)
+                    annot = page.add_text_annot(
+                        display_point_to_page(page, point[:2]), text
+                    )
                 elif annot_type == "freetext":
-                    annot = page.add_freetext_annot(fitz.Rect(rect), text, fontsize=12)
+                    annot = page.add_freetext_annot(
+                        display_rect_to_page(page, rect),
+                        text,
+                        fontsize=12,
+                        rotate=page_rotation(page),
+                    )
                 elif annot_type in ("rect", "circle"):
-                    box = fitz.Rect(rect)
+                    box = display_rect_to_page(page, rect)
                     if box.is_empty:
                         raise ValueError(f"invalid rect: {rect}")
                     if annot_type == "rect":
@@ -53,8 +65,8 @@ class WorkerAnnotationCrudMixin(WorkerHost):
                         annot.set_info(content=text)
                 elif annot_type == "line":
                     box = fitz.Rect(rect)
-                    p1 = fitz.Point(box.x0, box.y0)
-                    p2 = fitz.Point(box.x1, box.y1)
+                    p1 = display_point_to_page(page, (box.x0, box.y0))
+                    p2 = display_point_to_page(page, (box.x1, box.y1))
                     if p1 == p2:
                         raise ValueError(f"invalid line: {rect}")
                     annot = page.add_line_annot(p1, p2)
@@ -79,7 +91,7 @@ class WorkerAnnotationCrudMixin(WorkerHost):
 
             self._atomic_pdf_save(doc, output_path)
         finally:
-            if doc:
+            if doc is not None:
                 doc.close()
         self._emit_progress_if_due(100)
         self.finished_signal.emit(self._get_msg("msg_annotation_added", page_num + 1))
@@ -101,9 +113,9 @@ class WorkerAnnotationCrudMixin(WorkerHost):
                     count += 1
                     annot = next_annot
 
-            self._atomic_pdf_save(doc, output_path)
+            self._atomic_pdf_save(doc, output_path, purge=True)
         finally:
-            if doc:
+            if doc is not None:
                 doc.close()
         self._emit_progress_if_due(100)
         self.finished_signal.emit(self._get_msg("msg_annotations_removed", count))

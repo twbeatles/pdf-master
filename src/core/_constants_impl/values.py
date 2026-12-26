@@ -2,7 +2,7 @@ from __future__ import annotations
 
 APP_NAME = "PDF Master"
 
-VERSION = "4.7.0"
+VERSION = "4.7.1"
 UPDATE_MANIFEST_URL = (
     "https://raw.githubusercontent.com/twbeatles/pdf-master/main/updates/latest.json"
 )
@@ -89,7 +89,7 @@ MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024
 
 MIN_PDF_SIZE = 100
 
-MAX_PAGE_RANGE_LENGTH = 1000
+MAX_PAGE_RANGE_LENGTH = 10000
 
 # 썸네일 로더 종료 대기 (ms) — 너무 짧으면 백그라운드 스레드 잔존
 THUMBNAIL_LOADER_WAIT_MS = 1000

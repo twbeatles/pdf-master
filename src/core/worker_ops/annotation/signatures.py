@@ -12,9 +12,26 @@ from ...worker_runtime.args import (
 )
 from .._pdf_helpers import (
     _normalize_stroke_points,
+    display_point_to_page,
+    display_rect_to_page,
+    page_rotation,
+    text_needs_cjk,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _text_width(text: str, fontsize: float) -> float:
+    font = fitz.Font("cjk" if text_needs_cjk(text) else "helv")
+    return float(font.text_length(text, fontsize=fontsize))
+
+
+def _stroke_to_page(page: Any, points: Any) -> Any:
+    """화면 기준 획 좌표를 회전 전 페이지 좌표로 바꾼다."""
+    if not page_rotation(page):
+        return points
+    converted = [display_point_to_page(page, point) for point in points]
+    return [(point.x, point.y) for point in converted]
 
 
 class WorkerAnnotationSignaturesMixin(WorkerHost):
@@ -33,23 +50,33 @@ class WorkerAnnotationSignaturesMixin(WorkerHost):
                 page = doc[i]
                 self._check_cancelled()  # 취소 체크포인트
                 rect = page.rect
-                if position == "top-right":
-                    point = fitz.Point(rect.width - 100, 40)
-                elif position == "top-left":
-                    point = fitz.Point(30, 40)
-                elif position == "bottom-right":
-                    point = fitz.Point(rect.width - 100, rect.height - 30)
-                else:
-                    point = fitz.Point(30, rect.height - 30)
-
-                # 스탬프 테두리 (좌표 기반 간단 구현)
-                stamp_rect = fitz.Rect(
-                    point.x - 10, point.y - 20, point.x + 80, point.y + 5
+                # 글자 길이에 맞춘 테두리 (화면 기준 좌표)
+                box_width = max(90.0, _text_width(stamp_text, 14) + 20.0)
+                box_width = min(box_width, rect.width - 20.0)
+                box_height = 25.0
+                left = (
+                    rect.width - box_width - 20.0 if "right" in position else 20.0
                 )
-                page.draw_rect(stamp_rect, color=color, width=2)
-                page.insert_text(
-                    point, stamp_text, fontsize=14, fontname="helv", color=color
+                top = 20.0 if position.startswith("top") else rect.height - 50.0
+                stamp_rect = fitz.Rect(left, top, left + box_width, top + box_height)
+                page.draw_rect(
+                    display_rect_to_page(page, stamp_rect), color=color, width=2
                 )
+                wrote = self._write_textbox_content(
+                    page,
+                    stamp_rect + (2, 2, -2, 0),
+                    stamp_text,
+                    fontsize=14,
+                    fontname=self._resolve_textbox_fontname(page, "helv", stamp_text),
+                    color=color,
+                    align=1,
+                    rotation=0,
+                    opacity=1.0,
+                    overlay=True,
+                )
+                if not wrote:
+                    self.error_signal.emit(self._get_msg("err_textbox_insert_failed"))
+                    return
                 self._emit_progress_if_due(int((i + 1) / total_pages * 100))
 
             self._atomic_pdf_save(doc, output_path)
@@ -120,7 +147,11 @@ class WorkerAnnotationSignaturesMixin(WorkerHost):
             rect = positions.get(position, positions["bottom_right"])
 
             # 서명 이미지 삽입
-            page.insert_image(rect, filename=signature_path)
+            page.insert_image(
+                display_rect_to_page(page, rect),
+                filename=signature_path,
+                rotate=page_rotation(page),
+            )
 
             # v3.2: 서명자 이름 및 타임스탬프 추가
             if signer_name or add_timestamp:
@@ -131,15 +162,19 @@ class WorkerAnnotationSignaturesMixin(WorkerHost):
                     now = datetime.now().strftime("%Y-%m-%d %H:%M")
                     text_parts.append(f"일시: {now}")
 
-                text_str = " | ".join(text_parts)
-                text_rect = fitz.Rect(rect.x0, rect.y1 + 5, rect.x1, rect.y1 + 25)
-                page.insert_textbox(
+                text_str = "\n".join(text_parts)
+                text_rect = fitz.Rect(rect.x0, rect.y1 + 3, rect.x1, rect.y1 + 33)
+                self._write_textbox_content(
+                    page,
                     text_rect,
                     text_str,
                     fontsize=8,
-                    fontname="helv",
+                    fontname=self._resolve_textbox_fontname(page, "helv", text_str),
                     color=(0.3, 0.3, 0.3),
                     align=1,
+                    rotation=0,
+                    opacity=1.0,
+                    overlay=True,
                 )
 
             # v3.2: 메타데이터에 서명 정보 기록
@@ -200,7 +235,9 @@ class WorkerAnnotationSignaturesMixin(WorkerHost):
                 return
 
             try:
-                annot = page.add_ink_annot([normalized_points])
+                annot = page.add_ink_annot(
+                    [_stroke_to_page(page, normalized_points)]
+                )
             except TypeError, ValueError:
                 self.error_signal.emit(self._get_msg("msg_invalid_stroke_format"))
                 return
@@ -265,7 +302,9 @@ class WorkerAnnotationSignaturesMixin(WorkerHost):
 
             try:
                 self._check_cancelled()
-                annot = page.add_ink_annot(all_strokes)
+                annot = page.add_ink_annot(
+                    [_stroke_to_page(page, stroke) for stroke in all_strokes]
+                )
             except TypeError, ValueError:
                 self.error_signal.emit(self._get_msg("msg_invalid_stroke_format"))
                 return

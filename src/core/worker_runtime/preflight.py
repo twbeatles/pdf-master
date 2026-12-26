@@ -35,9 +35,11 @@ def parse_page_range(host: Any, page_range_str: str, total_pages: int) -> list[i
                 start_str, end_str = part.split("-", 1)
                 start = int(start_str.strip())
                 end = int(end_str.strip())
-                page_iter = (
-                    range(start, end + 1) if start <= end else range(start, end - 1, -1)
-                )
+                # 문서 밖의 번호는 세지 않는다 ("1-30000000"도 즉시 끝난다)
+                if start <= end:
+                    page_iter = range(max(start, 1), min(end, total_pages) + 1)
+                else:
+                    page_iter = range(min(start, total_pages), max(end, 1) - 1, -1)
                 added = 0
                 for p in page_iter:
                     if 1 <= p <= total_pages and (p - 1) not in seen:
@@ -181,6 +183,7 @@ def preflight_inputs(host: Any) -> bool:
     """작업 실행 전 입력 파일 검증 (fail-fast)."""
     kwargs = host.kwargs
     spec = get_operation_spec(getattr(host, "mode", ""))
+    pdf_input = spec is None or spec.input_kind == "pdf"
 
     def _has_required_value(value: object) -> bool:
         if value is None:
@@ -249,7 +252,13 @@ def preflight_inputs(host: Any) -> bool:
         "replace_path",
     ):
         path = kwargs.get(key)
-        if isinstance(path, str) and not _validate_pdf_path(path):
+        if not isinstance(path, str):
+            continue
+        if key == "file_path" and not pdf_input:
+            if path and not validate_non_pdf_size(host, path, emit_error=True):
+                return False
+            continue
+        if not _validate_pdf_path(path):
             return False
 
     for key in ("image_path", "signature_path", "attach_path"):
@@ -287,7 +296,7 @@ def preflight_inputs(host: Any) -> bool:
             host.error_signal.emit(host._get_msg("err_input_file_missing"))
             return False
 
-        is_pdf_list = not (host.mode == "images_to_pdf" and key == "files")
+        is_pdf_list = pdf_input or key != "files"
         valid_count = 0
         for path in paths:
             if not path:

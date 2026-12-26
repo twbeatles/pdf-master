@@ -207,14 +207,14 @@ class UpdateMixin:
     def _apply_staged_update(self, staged: object) -> None:
         if self._update_state != "downloading" or not isinstance(staged, Path):
             return
+        self._update_state = "applying"
+        QMessageBox.information(self, tm.get("update_title"), tm.get("update_staged"))
         try:
             launch_update_helper(target=Path(sys.executable).resolve(), staged=staged)
         except Exception as exc:
             self._update_state = "idle"
             self._show_update_failure(str(exc))
             return
-        self._update_state = "applying"
-        QMessageBox.information(self, tm.get("update_title"), tm.get("update_staged"))
         QApplication.quit()
 
     def _show_update_failure(self, error: str) -> None:

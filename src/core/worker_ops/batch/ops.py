@@ -178,7 +178,7 @@ class WorkerBatchOpsMixin(WorkerHost):
                 failed_files.append((os.path.basename(file_path), str(exc)))
                 skipped_count += 1
             finally:
-                if doc:
+                if doc is not None:
                     doc.close()
 
             self._emit_progress_if_due(int((idx + 1) / len(files) * 100))

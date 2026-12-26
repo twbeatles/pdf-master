@@ -120,13 +120,17 @@ class WorkerPageMutateMixin(WorkerHost):
                     )
                     align = 1
 
-                page.insert_textbox(
+                self._write_textbox_content(
+                    page,
                     r,
                     text,
                     fontsize=fontsize,
-                    fontname=fontname,
+                    fontname=self._resolve_textbox_fontname(page, fontname, text),
                     color=color,
                     align=align,
+                    rotation=0,
+                    opacity=1.0,
+                    overlay=True,
                 )
                 self._emit_progress_if_due(int((i + 1) / total * 100))
 

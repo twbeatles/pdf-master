@@ -5,6 +5,15 @@ from __future__ import annotations
 from .diff_sample import (
     _sample_diff_text,
 )
+from .doc_info import (
+    apply_toc,
+    copy_attachments,
+    copy_metadata,
+    flatten_overlays,
+    insert_moved_links,
+    mapped_toc,
+    place_page,
+)
 from .image_optimize import (
     _image_display_size_pt,
     _pixmap_for_reencode,
@@ -18,6 +27,12 @@ from .markdown import (
     _fallback_markdown_from_text,
     _markdown_front_matter,
     _page_asset_placeholders,
+)
+from .page_coords import (
+    display_point_to_page,
+    display_rect_to_page,
+    page_rect_to_display,
+    page_rotation,
 )
 from .strokes import (
     _normalize_stroke_points,
@@ -44,4 +59,15 @@ __all__ = [
     "optimize_pdf_images",
     "subset_document_fonts",
     "copy_doc_view_settings",
+    "apply_toc",
+    "copy_attachments",
+    "copy_metadata",
+    "display_point_to_page",
+    "display_rect_to_page",
+    "flatten_overlays",
+    "insert_moved_links",
+    "mapped_toc",
+    "page_rect_to_display",
+    "page_rotation",
+    "place_page",
 ]

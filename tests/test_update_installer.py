@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from src.core import update_installer
 
@@ -27,11 +31,11 @@ def test_parent_alive_permission_error_waits_for_exit(monkeypatch, tmp_path) -> 
     monkeypatch.setattr(update_installer.time, "sleep", lambda *_a, **_k: None)
     calls = {"kill": 0}
 
-    def _alive(pid, sig):
+    def _alive(pid):
         calls["kill"] += 1
-        raise PermissionError(13, "Access is denied")
+        return False
 
-    monkeypatch.setattr(update_installer.os, "kill", _alive)
+    monkeypatch.setattr(update_installer, "_parent_process_exited", _alive)
     target = tmp_path / "app.exe"
     staged = tmp_path / "staged.exe"
     target.write_bytes(b"old-exe")
@@ -49,9 +53,7 @@ def test_replace_transient_lock_is_retried(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(update_installer, "REPLACE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(update_installer.time, "sleep", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        update_installer.os,
-        "kill",
-        lambda pid, sig: (_ for _ in ()).throw(OSError("gone")),
+        update_installer, "_parent_process_exited", lambda pid: True,
     )
 
     real_replace = _os.replace
@@ -84,9 +86,7 @@ def test_nonwritable_target_delegates_to_elevated_helper(monkeypatch, tmp_path) 
     """Program Files 등 보호 위치에서는 UAC 상승 인스턴스에 위임하고 결과 파일을 남기지 않는다."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(
-        update_installer.os,
-        "kill",
-        lambda pid, sig: (_ for _ in ()).throw(OSError("gone")),
+        update_installer, "_parent_process_exited", lambda pid: True,
     )
     monkeypatch.setattr(update_installer, "_target_dir_writable", lambda _p: False)
     delegated = {}
@@ -112,9 +112,7 @@ def test_nonwritable_target_elevation_declined_keeps_staged(
     """상승 실패 시에는 staged를 보존하고 수동 설치 안내를 결과에 남긴다."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(
-        update_installer.os,
-        "kill",
-        lambda pid, sig: (_ for _ in ()).throw(OSError("gone")),
+        update_installer, "_parent_process_exited", lambda pid: True,
     )
     monkeypatch.setattr(update_installer, "_target_dir_writable", lambda _p: False)
     monkeypatch.setattr(
@@ -150,9 +148,7 @@ def test_replace_cross_drive_falls_back_to_copy(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(update_installer.time, "sleep", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        update_installer.os,
-        "kill",
-        lambda pid, sig: (_ for _ in ()).throw(OSError("gone")),
+        update_installer, "_parent_process_exited", lambda pid: True,
     )
 
     real_replace = _os.replace
@@ -205,9 +201,7 @@ def _mock_quiet_parent(monkeypatch) -> None:
     """부모 종료 대기·슬립을 우회하는 공통 목."""
     monkeypatch.setattr(update_installer.time, "sleep", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        update_installer.os,
-        "kill",
-        lambda pid, sig: (_ for _ in ()).throw(OSError("gone")),
+        update_installer, "_parent_process_exited", lambda pid: True,
     )
 
 
@@ -390,3 +384,18 @@ def test_smoke_child_strips_bootloader_env(monkeypatch, tmp_path) -> None:
     smoke_env = seen.get("env")
     assert isinstance(smoke_env, dict)
     assert "_MEIPASS2" not in smoke_env and "_PYI_ARCHIVE_FILE" not in smoke_env
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows process handles")
+def test_consoleless_parent_is_detected_until_exit():
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        assert not update_installer._parent_process_exited(proc.pid)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    # Popen retains the handle, so the exited process can still be queried.
+    assert update_installer._parent_process_exited(proc.pid)

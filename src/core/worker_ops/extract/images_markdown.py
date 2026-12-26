@@ -53,7 +53,7 @@ class WorkerExtractImagesMarkdownMixin(WorkerHost):
                         image_bytes = base_image["image"]
                         image_ext = base_image["ext"]
 
-                        image_path = os.path.join(
+                        image_path = self._unique_output_path(
                             output_dir,
                             f"page{page_num + 1}_img{img_idx + 1}.{image_ext}",
                         )
@@ -86,7 +86,9 @@ class WorkerExtractImagesMarkdownMixin(WorkerHost):
 
             # v3.2: 정보 파일 저장
             if include_info and image_info_list:
-                info_path = os.path.join(output_dir, "_images_info.json")
+                info_path = self._unique_output_path(
+                    output_dir, "_images_info.json"
+                )
                 self._atomic_text_save(
                     info_path,
                     json.dumps(image_info_list, indent=2, ensure_ascii=False) + "\n",

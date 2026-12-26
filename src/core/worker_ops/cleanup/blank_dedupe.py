@@ -3,11 +3,10 @@ from __future__ import annotations
 import logging
 
 from ..._typing import WorkerHost
-from ...optional_deps import fitz
 from ...worker_runtime.args import (
     _as_str,
 )
-from .helpers import _is_blank_page, _page_signature
+from .helpers import _is_blank_page, find_unique_pages
 
 logger = logging.getLogger(__name__)
 _HEADING_MIN_SIZE = 12.0
@@ -43,15 +42,11 @@ class WorkerCleanupBlankDedupeMixin(WorkerHost):
                 self.finished_signal.emit(self._get_msg("msg_remove_blank_none"))
                 return
 
-            out = fitz.open()
-            try:
-                for idx, page_index in enumerate(keep):
-                    self._check_cancelled()
-                    out.insert_pdf(doc, from_page=page_index, to_page=page_index)
-                    self._emit_progress_if_due(80 + int((idx + 1) / len(keep) * 20))
-                self._atomic_pdf_save(out, output_path)
-            finally:
-                out.close()
+            # 새 문서로 옮기지 않고 지워야 목차·첨부·링크·암호가 유지된다
+            self._check_cancelled()
+            doc.delete_pages(sorted(set(range(total)) - set(keep)))
+            self._atomic_pdf_save(doc, output_path)
+            self._emit_progress_if_due(100)
 
             removed = total - len(keep)
             self.finished_signal.emit(
@@ -70,32 +65,23 @@ class WorkerCleanupBlankDedupeMixin(WorkerHost):
             if total == 0:
                 self.error_signal.emit(self._get_msg("err_pdf_has_no_pages"))
                 return
-            seen: set[str] = set()
-            keep: list[int] = []
-            for i in range(total):
+
+            def on_page(index: int, count: int) -> None:
                 self._check_cancelled()
-                sig = _page_signature(doc[i])
-                if sig in seen:
-                    self._emit_progress_if_due(int((i + 1) / total * 80))
-                    continue
-                seen.add(sig)
-                keep.append(i)
-                self._emit_progress_if_due(int((i + 1) / total * 80))
+                self._emit_progress_if_due(int((index + 1) / count * 80))
+
+            keep = find_unique_pages(doc, on_page)
 
             if len(keep) == total:
                 self._atomic_pdf_save(doc, output_path)
                 self.finished_signal.emit(self._get_msg("msg_dedupe_pages_none"))
                 return
 
-            out = fitz.open()
-            try:
-                for idx, page_index in enumerate(keep):
-                    self._check_cancelled()
-                    out.insert_pdf(doc, from_page=page_index, to_page=page_index)
-                    self._emit_progress_if_due(80 + int((idx + 1) / len(keep) * 20))
-                self._atomic_pdf_save(out, output_path)
-            finally:
-                out.close()
+            # 새 문서로 옮기지 않고 지워야 목차·첨부·링크·암호가 유지된다
+            self._check_cancelled()
+            doc.delete_pages(sorted(set(range(total)) - set(keep)))
+            self._atomic_pdf_save(doc, output_path)
+            self._emit_progress_if_due(100)
             self.finished_signal.emit(
                 self._get_msg("msg_dedupe_pages_done", total - len(keep), len(keep))
             )

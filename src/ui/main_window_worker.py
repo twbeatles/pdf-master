@@ -111,7 +111,7 @@ class MainWindowWorkerMixin(_MainWindowWorkerMixin):
             source = kwargs.get("file_path", "")
             output = kwargs.get("output_path", "")
             if source and output:
-                backup = self._create_backup_for_undo(source)
+                backup = self._create_backup_for_undo(output if self._last_output_existed else source)
                 if backup:
                     self._pending_undo = {
                         "action_type": mode,
@@ -191,7 +191,10 @@ class MainWindowWorkerMixin(_MainWindowWorkerMixin):
 
         clear_ai_worker_flags_on_cancel(self)
         self._cleanup_cancelled_worker()
-        self._discard_pending_undo(delete_backups=True)
+        if getattr(self.worker, "_output_committed", False):
+            apply_undo_registration(self, ToastWidget)
+        else:
+            self._discard_pending_undo(delete_backups=True)
         self._restore_preview_after_same_path_output()
         clear_textbox_post_flags(self, context="cancel")
         self._finalize_worker()
@@ -239,8 +242,11 @@ class MainWindowWorkerMixin(_MainWindowWorkerMixin):
             )
         except Exception:
             notify_mode = "dialog"
+        save_notices = payload.get("save_notices", [])
+        if save_notices and (custom_dialog_shown or notify_mode == "toast"):
+            ToastWidget("\n".join(save_notices), toast_type="warning", duration=6000).show_toast(self)
         if not custom_dialog_shown and notify_mode != "toast":
-            QMessageBox.information(parent, tm.get("info"), msg)
+            QMessageBox.information(parent, tm.get("info"), "\n".join([msg, *save_notices]))
         self._finalize_worker()
         self._run_pending_worker()
         QTimer.singleShot(3000, self._reset_progress_if_idle)
@@ -259,7 +265,10 @@ class MainWindowWorkerMixin(_MainWindowWorkerMixin):
         self.btn_open_folder.setVisible(False)
 
         rollback_chat_on_fail(self, msg)
-        self._discard_pending_undo(delete_backups=True)
+        if getattr(self.worker, "_output_committed", False):
+            apply_undo_registration(self, ToastWidget)
+        else:
+            self._discard_pending_undo(delete_backups=True)
         self._restore_preview_after_same_path_output()
         clear_textbox_post_flags(self, context="fail")
 

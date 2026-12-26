@@ -1007,6 +1007,12 @@ TRANSLATIONS = {
     "shortcut_page_keys": "· PageUp / PageDown / 마우스 휠  :  쪽 넘기기 (미리보기)",
     "shortcut_zoom": "· Ctrl + 마우스 휠  :  확대 / 축소 (미리보기)",
     "shortcut_focus": "· F11  :  미리보기 크게 보기",
+    "notice_encryption_reapplied": "암호가 걸린 원본이라 결과에도 같은 암호를 걸었습니다.",
+    "notice_encryption_not_kept": "원본의 암호나 사용 제한이 결과에는 적용되지 않습니다. 필요하면 「암호 걸기」로 다시 설정하세요.",
+    "msg_split_ranges_skipped": "문서에 없거나 잘못된 범위는 건너뛰었습니다: {}",
+    "lbl_wm_fontsize": "글자 크기:",
+    "lbl_wm_rotation": "회전 각도:",
+    "pos_tile": "전체에 반복",
 }
 
 __all__ = ["TRANSLATIONS"]

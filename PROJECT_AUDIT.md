@@ -1,53 +1,23 @@
 # Project Audit
 
-> 대상: PDF Master (커밋 상태 기준, `VERSION = "4.5.19"`)
-> 일자: 2026-11-24 / 아래 Follow-up에 기록된 대로 제안 사항을 모두 반영했다.
-> 이전 `PROJECT_AUDIT.md`가 존재했으나, 본 문서는 이번에 직접 확인한 내용으로 새로 작성했다.
+> 대상: PDF Master `VERSION = "4.6.1"` (커밋 `01d5339`)
+> 일자: 2026-12-26
+> 범위: 기능 구현과 런타임 안정성. 아래 재현 기록은 v4.6.1 기준이며, 수정 결과는 §0에 기록했다.
+> 이전 감사(2026-11-24, v4.5.19 기준)와 후속 기록은 Git 이력에 있다.
 
-## 0. Follow-up — 조치 상태 (2026-11-24)
+## 0. 감사 후속 수정 (v4.7.1)
 
-* ISSUE-001 해결: 모델 목록 새로고침을 데몬 스레드 + Signal 방식으로 변경 (`model_choice._refresh_ai_models` 분리: `_fetch_model_choices`/`_apply_model_choices`/`_on_model_refresh_finished`). 회귀 테스트 `tests/test_ai_model_refresh.py` 3건.
-* ISSUE-002 해결: 채팅 전송 히스토리 상한 (`MAX_CHAT_CONTEXT_ENTRIES=20`, `MAX_CHAT_CONTEXT_CHARS=20000`, 최신분 유지) + 400 계열 non-retryable 분류. 회귀 테스트 `tests/test_ai_chat_context.py` 5건.
-* ISSUE-004 해결: 복원 실패 시 `UndoRestoreError` 전파 → `UndoManager`가 스택 원복, UI는 상태 표시만. 회귀 테스트 `tests/test_undo_restore_failure.py` 3건.
-* ISSUE-003 해결: 시작 시 `last_output_dir` orphan 스윕 (`sweep_output_dir_orphans`). 회귀 테스트 `tests/test_output_orphan_sweep.py` 2건.
-* CI 게이트 추가: `checks.yml`에 `full-checks` 작업 (ruff + pyright + 전체 pytest). 단, 전체 pytest/ruff/pyright 0-error를 먼저 달성한 뒤 추가했다.
-* `tm.get` KeyError 통일 (worker `get_message`와 동일). 테스트 1건 추가.
-* 문서 버전 표기 동기화: README/README_EN/CLAUDE/GEMINI의 `4.5.18` 표기를 `4.5.19`로 갱신 (이력 섹션·since 표기는 유지).
-* 검토 후 유지 결정 (코드 변경 없음): 배치 취소 시 완성 출력물 삭제 (테스트로 고정된 의도된 동작), `validate_api_key` 공개 유지 (CLAUDE/GEMINI 문서화 계약), 장시간 네이티브 저장의 취소 지연 (구조적 한계).
-* Phase 3에서 제거한 데드코드: `WorkerRuntimeAccessMixin._init_ai_service` (호출처 없음 확인 후 삭제).
+| 이슈 | 반영 내용 |
+|---|---|
+| 001–004, 009, 013, 018, 020 | 내용 제거 시 전체 저장과 미사용 객체 정리 강제. 회전 및 CropBox 좌표 보정. 같은 경로 저장의 파일 잠금, 저장 뒤 문서 접근 및 전자서명 경고 처리. 암호 보호 유지. |
+| 005–006, 011–012, 016 | 텍스트 워터마크 옵션과 TXT·Markdown → PDF 복구. 한글 글꼴, 이미지 출력과 투명도 적용. |
+| 007–008, 017, 022 | 전체 픽셀로 중복 비교. 폴더 출력은 충돌을 피하고 이름의 점을 보존. 북마크 앞부분도 분할하며, 건너뛴 범위는 완료 메시지에 표시. |
+| 010 | 재정렬·역순은 원본 문서에서 처리. 병합·크기 변경·N-up에서 가능한 목차, 첨부, 링크와 설정을 보존. 재구성 방식에 따라 주석 및 양식 등 페이지 객체는 달라질 수 있음. |
+| 014–015, 019, 021 | 알림을 닫은 뒤 업데이트 헬퍼 실행, Windows 프로세스 종료 확인. 덮어쓴 출력 파일을 원자적으로 복원. 빈 메타데이터 값 반영 및 취소한 채팅 질문 제거. |
 
-검증: 전체 453 passed + 1 skipped, `ruff check src tests main.py` clean, `pyright` 0 errors.
+페이지 범위 상한은 10,000쪽으로 올렸다. 인코딩이 손상된 설정은 사본을 남기고, PDF 경로가 일시적으로 끊겨도 채팅 기록을 보존한다. 릴리스는 태그 커밋의 전체 검사와 패키지 스모크를 통과한 뒤 게시한다.
 
-## 0.1. 릴리즈 후속 (2026-11-24)
-
-* v4.5.20 태그 → GitHub Release 발행 + 서명 매니페스트 자동 게시 (`updates/latest.json` → 4.5.20). 로컬 PyInstaller 빌드 + `--smoke` 통과.
-* 신규 `full-checks` 게이트가 첫 실행에서 실패 → 원인별로 수정 후 그린:
-  * AI 테스트가 `google-genai` 미설치 환경에서 실패 → SDK 경계 모킹으로 SDK 없이도 통과 + CI에 `ai` extra 설치.
-  * 로케일 의존 테스트 4건 (비교/링크/preflight) → ko 고정 또는 로케일 무관 단언으로 수정 (사전 존재하던 영문-로케일 실패).
-  * `win_console` 자식 프로세스 생성 단언 → 콘솔 없는 세션에서만 skip.
-  * 종료 시점 access violation (사전 존재, flaky) → 원인 특정: 누수된 탑레벨 위젯(QMenu 등 수십 개)의 GC 순서 문제. `pytest_sessionfinish`에서 확정 순서로 닫고 DeleteLater 전달하도록 수정 + 회귀 테스트 (`tests/test_teardown_cleanup.py`). 로컬 4/4, CI 포함 전체 그린.
-
-## 0.2. 릴리스 후속 (2026-12-10, v4.6.0)
-
-* PyMuPDF 의존성 점검(`docs/pymupdf-dependency-audit.md`)의 보완 항목을 모두 구현:
-  위생 처리 `scrub()` 통합, 전자서명 감지·경고(평탄화·교정·위생·PDF 정보),
-  병합·N-up 보기 설정(레이아웃·모드·페이지 라벨) 보존, 주석 `rect`·`circle`·`line` + UI 콤보,
-  증분 저장(`save_mode="incremental"`, 같은 파일만 `saveIncr`, 불가 시 전체 저장 폴백),
-  레이어 조회·표시(`list_layers`·`set_layers`), Story 기반 텍스트 → PDF(변환 탭 UI),
-  메모리 바이트 전달(`document_to_pdf_bytes`, AI 추출 `pdf_bytes` 경로·임시 복호 바이트 경유),
-  의존성 상한(`PyMuPDF>=1.28,<2`) + 회귀 테스트 20여 건(`tests/test_worker_pymupdf_extras.py`).
-* 검증: `ruff`·`pyright` 0건, Qt 제외 테스트 4건 통과, 실제 믹스인 구동 스크립트 60여 검사 통과.
-  전체 pytest는 이 환경의 PySide6 DLL 파손으로 실행 불가 — 기존 테스트도 동일 실패(환경 문제).
-  CI `full-checks`에서 전체 스위트를 통과해야 한다.
-* 제한 사항 기록: Gemini 업로드가 경로 기반이라 AI 임시 파일은 유지,
-  레이어 뷰어 UI는 후속 작업 (`docs/pymupdf-dependency-audit.md` 반영 현황 참고).
-
-## 0.3. 릴리스 후속 (2026-12-10, v4.6.1)
-
-* v4.6.0 게시 뒤 `Checks` 실패 → 원인: `text_to_pdf` 스펙의 파일 키가
-  UI·워커 관례(`files`)와 달라 계약 테스트 위반 + 실행 전 검사에서 차단.
-  스펙 정정 1건으로 해결, `Checks` 그린 확인.
-* v4.6.0 실행 파일에 결함이 포함되어 있어 패치 릴리스로 대체한다.
+실제 설치본 자동 교체, 네트워크 드라이브에서의 편집과 되돌리기, 대용량 Undo 저장소와 Gemini 종료 지연은 별도 실측 대상으로 남는다.
 
 ## 0.4. 릴리스 후속 (2026-12-23, v4.7.0)
 
@@ -60,165 +30,477 @@
 
 ## 1. Executive Summary
 
-* **프로젝트 전체 상태**: 양호. 핵심 데이터 경로(원자 저장·백업·복구·서명 업데이트)가 견고하게 설계되어 있고, 테스트 스위트 439건이 통과한다.
-* **전체 위험도**: 낮음. Critical/High에 해당하는 실제 문제를 찾지 못했다. 남은 것은 복구 가능한 수준의 Medium 2건, Low 2건이다.
-* **가장 중요한 문제 3개**:
-  1. [ISSUE-001] AI 모델 목록 새로고침이 UI 스레드에서 동기 네트워크 호출 → 느린 네트워크에서 UI 프리즈 (Medium/Likely)
-  2. [ISSUE-002] AI 채팅 전체 히스토리 무제한 전송 → 초대형 대화에서 실패 가능, 토큰 가드 없음 (Medium/Likely)
-  3. [ISSUE-004] Undo 복원 실패가 성공으로 기록됨 (스택 이동 + 성공 토스트) (Low/Likely)
-* **데이터 손상/유실 가능성 여부**: 직접적인 데이터 손실 경로는 찾지 못했다. 모든 파일 쓰기는 동일 디렉터리 임시 파일 + `os.replace` 원자 교체이며, 동일 경로 덮어쓰기는 미리보기 문서를 먼저 닫고, 실패·취소·종료 경로마다 복원/롤백/정리가 있다. 자동 업데이트도 서명 검증 + smoke 검증 + `.bak` 롤백이 있다.
-* **가장 먼저 수정해야 할 영역**: AI 모델 새로고침의 백그라운드화 (ISSUE-001) — 유일하게 사용자 체감 장애(프리즈)로 직결되는 항목이다.
+**전체 상태:** 작업 실행, 원자 저장, 취소 정리의 뼈대는 튼튼하다. 그러나 개별 PDF 기능에서 결과가 틀렸는데 성공으로 보고하는 결함이 여러 건 재현됐다. `ruff`와 `pyright`는 통과하므로 정적 검사로는 드러나지 않는다.
+
+**전체 위험도: 높음.** Critical 1건, High 7건, Medium 9건, Low 5건이다. 이 중 1건(ISSUE-014)만 Likely이고 나머지는 Confirmed다.
+
+**중요한 문제**
+
+| 문제 | 심각도 | 이슈 |
+|---|---|---|
+| "완전히 지우기"로 저장한 파일 안에 지운 글자와 이미지가 그대로 남아 복구할 수 있다 | Critical | ISSUE-001 |
+| 회전된 페이지에서 영역 지우기가 다른 곳을 지우고 성공으로 보고한다 | High | ISSUE-002 |
+| 암호가 걸린 PDF를 편집하면 결과에서 암호가 안내 없이 사라진다 | High | ISSUE-003 |
+| 배경색을 같은 파일에 저장하면 원본은 바뀌는데 실패로 표시되고 되돌리기 백업도 지워진다 | High | ISSUE-004 |
+| 텍스트 워터마크와 텍스트 → PDF를 화면에서 쓸 수 없다 | High | ISSUE-005, 006 |
+| 중복 페이지 제거가 서로 다른 페이지를 지울 수 있다 | High | ISSUE-007 |
+| 페이지 추출, 분할, 첨부 추출이 기존 파일을 확인 없이 덮어쓴다 | High | ISSUE-008 |
+
+**데이터 손상 가능성: 있음.** 저장 중단으로 파일이 깨지는 위험은 원자 교체로 잘 막혀 있다. 확인된 손실 경로는 기존 파일 덮어쓰기(008), 되돌리기 백업 삭제(004), 다른 페이지 삭제(007), 문서 구조 소실(010)이다.
+
+**이미 배포한 결과물에 대한 주의:** 지금까지 "완전히 지우기"로 만들어 외부에 전달한 PDF에는 원문이 남아 있을 수 있다. 수정 전에는 지우기 결과를 **문서 위생 처리** 또는 **용량 줄이기(compact)**로 한 번 더 저장하면 남은 데이터가 제거됐다(재현 샘플 기준).
 
 ## 2. Project Understanding
 
-* **프로젝트 목적**: PySide6 기반 올인원 PDF 데스크톱 앱 (병합·편집·보안·마크업·추출·AI 요약/채팅·자동 업데이트).
-* **주요 entrypoint**: [main.py](D:\twbeatles-repos\pdf-master\main.py) (`main()` → 단일 인스턴스 락 → 스플래시 → `PDFMasterApp`), `--apply-update` (업데이트 헬퍼 모드), `--smoke` (패키지 검증).
-* **핵심 모듈**:
-  - `src/core/worker_runtime/` — 작업 공통 런타임 (dispatch → preflight → handler → 에러 매핑, 원자 저장, 취소)
-  - `src/core/worker_ops/` — 도메인별 실제 구현 (page/transform/annotation/extract/cleanup/compare/form/compose/security/batch/ai)
-  - `src/core/ai/` — Gemini 서비스 (모델 레지스트리·폴백·세션 캐시·File API 업로드)
-  - `src/core/update_installer.py` + `update_manifest.py` + `update_service.py` — 서명 업데이트 (Ed25519, HTTPS 강제, sha256/size 검증, smoke 후 교체, `.bak` 롤백)
-  - `src/ui/main_window_worker.py` + `window_worker/` — 워커 스레드 수명주기 (FIFO 대기 큐 상한 8, 취소 정리, undo 등록, same-path 복원)
-  - `src/ui/window_undo/` — 스냅샷 기반 Undo/Redo (before/after 백업 복사)
-  - `src/core/_settings_impl/` + `keyring` — 설정/채팅 기록 영속화 (원자 쓰기, API 키는 keyring 우선)
-* **데이터 저장 방식**: 로컬 JSON 설정 파일 (원자 교체), 채팅 기록 JSON, undo 백업 사본 (시스템 temp), 원격 Gemini File API (세션 캐시, 인메모리).
-* **외부 의존성**: PySide6 6.12, PyMuPDF, `google-genai>=3.6.1` (optional), `cryptography` (Ed25519 검증), keyring (optional), Tesseract (optional, OCR).
-* **핵심 실행 흐름**:
+- **목적:** PDF 병합, 변환, 편집, 보안, 추출, AI 요약과 채팅을 한 곳에서 처리하는 데스크톱 앱이다. 주 배포 대상은 Windows 단일 EXE다.
+- **진입점:** [main.py](main.py). 일반 실행 외에 `--smoke`(패키지 검증)와 `--apply-update`(업데이트 교체) 모드가 있다.
+- **구조**
+  - [src/core/worker_runtime/](src/core/worker_runtime/): 작업 등록, 사전 검증, 저장, 취소, 진행률
+  - [src/core/worker_ops/](src/core/worker_ops/): 기능별 구현
+  - [src/core/ai/](src/core/ai/): Gemini 업로드, 세션, 캐시
+  - [src/ui/](src/ui/): 화면, 작업 수명주기, 미리보기, 되돌리기
+- **실행 흐름**
 
-  `UI 액션 → run_worker(mode, kwargs) → WorkerThread → _normalize_mode_kwargs → preflight_inputs(검증) → handler → 원자 저장 → result_payload → on_success/on_fail/on_cancelled → 미리보기 복원/undo 등록/정리`
+```text
+UI 입력 → run_worker (비밀번호 주입, 같은 경로면 미리보기 닫기, 되돌리기 백업)
+  → WorkerThread.run → 인자 정규화 → preflight 검증 → 작업 핸들러
+  → 임시 파일 저장 → os.replace
+  → 성공 / 실패 / 취소 처리 → 미리보기 복원, 되돌리기 등록 또는 백업 정리
+```
 
-  AI 흐름: `UI → run_worker(ai_*) → AIService(모델 결정·폴백) → File API 업로드 또는 로컬 텍스트 추출 → generate_content[_stream]/chats → 구조화 파싱 → meta(모델명 포함) → 결과 표시`
-
-  업데이트 흐름: `기동 2초 후 silent 확인 → Ed25519 매니페스트 검증 → 사용자 동의 → 스테이징(sha256/size 검증, 3회 재시도) → 헬퍼 Popen → 앱 종료 → smoke 검증 → 교체/롤백 → 결과 파일`
+- **저장 방식:** DB는 없다. 설정과 채팅 기록은 `~/.pdf_master_settings.json`, API 키는 keyring(동의 시 파일 폴백), 되돌리기 백업은 임시 폴더에 저장한다. 따라서 DB 마이그레이션, 트랜잭션, SQL 삽입은 해당 사항이 없다.
+- **외부 의존성:** PySide6, PyMuPDF, cryptography. 선택 의존성은 google-genai, keyring, Fluent Widgets, Tesseract다.
 
 ## 3. Audit Coverage & Limitations
 
-* **실제 확인한 주요 모듈**: `main.py` 전체, `update_installer.py` 전체, `update_manifest.py` 전체, `update_mixin.py` 전체, `worker_runtime/{mixin_run,preflight,normalize,io,mixin_access,mixin_files,save_profiles,dispatch(일부)}`, `_undo_impl/manager.py`, `window_undo/{backup,cleanup,history,mixin}.py`, `window_worker/{lifecycle,helpers,undo,success,fail,same_path}.py`, `main_window_worker.py`, `main_window.py::closeEvent`, `worker_ops/{security/ops,batch/ops,ai/prepare}.py`, `ai/{errors}.py`, `worker_runtime/messages.py`, `i18n.py`, `pdf_validation.py`, `temp_cleanup.py`, `_settings_impl/{api_key,persistence}.py`, `.github/workflows/checks.yml`.
-* **호출 관계 분석 방식**: CodeGraph MCP·CLI가 이 환경에 없다 (전용 도구 미제공, `codegraph` 명령 없음 — `.codegraph/` 디렉터리만 존재). 그래서 `muse.search`(regex) + 파일 직접 열람으로 caller/callee를 추적했다. 본 문서에 "CodeGraph로 확인"이라고 쓰지 않았다.
-* **실행한 테스트** (모두 통과):
-  - `tests/test_worker_cancel_cleanup.py`, `test_update_manifest.py`, `test_update_installer.py`, `test_undo_backup_flow.py`, `test_i18n_ui_hardcoded_smoke.py`, `test_worker_dispatch_registry.py` — 29건 통과
-  - 전체 스위트: **439 passed, 1 skipped** (opt-in Gemini live smoke 1건 skip; 코드 변경 없이 감사 직전 상태 기준)
-  - 직접 실행 프로브: `tm.get` 미등록 키 폴백(키 그대로 반환), 서식 인자 전달 확인
-* **확인하지 못한 환경/외부 서비스**: 실제 Gemini API 호출 (키 없음 — 모의 클라이언트 테스트로 대체됨), 실제 서명 업데이트 E2E (단위 테스트로 대체), macOS/Linux 실기기 동작, 대용량(수백 MB) PDF 수동 시나리오.
-* **분석상의 한계**: 정적 추적 + 기존 테스트에 의존하므로, UI 스레드 블로킹 시간 같은 런타임 정량은 측정하지 않았다 (해당 항목은 Likely로만 분류). 테스트 프로세스 종료 시점에 이 환경에서 `-1073740791` 종료 코드가 간헐·재현성 있게 관찰됐는데, 변경 없는 원본 트리에서도 동일해 앱 동작이 아닌 테스트 환경 teardown 문제로 판단하고 이슈에서 제외했다.
+**분석 방법:** CodeGraph MCP로 호출 관계와 영향 범위를 파악한 뒤 소스와 테스트를 직접 읽어 대조했다. 의심 항목은 합성 PDF로 실제 `WorkerThread.run()`을 실행했다. 화면 경로가 중요한 항목은 화면 없는(offscreen) 실제 `PDFMasterApp` 창에서도 확인했다. 환경은 Windows 11 ARM64, Python 3.15.3, PyMuPDF 1.28.2다.
 
-## 4. High-Risk Issues
+**확인한 모듈:** `worker_runtime` 대부분, `worker_ops`의 page·transform·cleanup·compose·security·form·batch·ai·annotation·extract, AI 서비스, 설정, 되돌리기, 업데이트 설치기, 메인 창과 작업 수명주기, 미리보기 문서 처리.
 
-### [ISSUE-001] AI 모델 목록 새로고침이 UI 스레드에서 동기 네트워크 호출
+**수행한 검사**
 
-* **위치:** [src/ui/tabs_ai/setup.py](D:\twbeatles-repos\pdf-master\src\ui\tabs_ai\setup.py) (`btn_refresh_models.clicked` 연결) → [src/ui/tabs_ai/model_choice.py](D:\twbeatles-repos\pdf-master\src\ui\tabs_ai\model_choice.py) (`_refresh_ai_models`) → [src/core/ai/service.py](D:\twbeatles-repos\pdf-master\src\core\ai\service.py) (`refresh_models` → `client.models.list()`)
-* **우선순위:** Medium
-* **신뢰도:** Likely (호출 체인은 코드로 확정, 블로킹 시간은 미측정)
-* **문제:** 새로고침 버튼 핸들러가 GUI 스레드에서 `models.list()` 네트워크 호출을 직접 수행한다. SDK 타임아웃(30s) + 내부 재시도가 겹치면 UI가 수십 초 프리즈된다.
-* **발생 조건:** AI 탭에서 "모델 목록 새로고침" 클릭 + 느리거나 끊긴 네트워크.
-* **영향:** UI 응답 없음 (프리즈). 데이터 손실·오작동은 없다 (실패 시 카탈로그 유지).
-* **근거:** `clicked.connect(self._refresh_ai_models)` — 슬롯이 GUI 스레드에서 실행되고, 함수 내에 스레드·디바운스·타임아웃 단축이 없다.
-* **반증 확인:** `check_for_updates` 같은 다른 네트워크 경로는 데몬 스레드 + Signal로 분리되어 있어, 이 경로만 분리되지 않은 것이 대조된다. `AIService` 생성자 자체는 오프라인이라 문제없다.
-* **호출/영향 범위:** 호출자 `setup_ai_tab` 1곳. 영향은 AI 탭 새로고침 버튼 1개 기능으로 한정.
-* **권장 수정 방향:** 새로고침을 백그라운드 스레드(QTimer/Worker 또는 `threading` + Signal)로 이동 + 진행 표시, 또는 원격 조회를 제거하고 카탈로그만 사용.
-* **필요한 회귀 테스트:** `models.list`를 30초 sleep하는 모의 클라이언트로 `_refresh_ai_models` 호출 시 UI 스레드가 1초 내 반환하는지 (QTest + 타이머), 실패 시 콤보가 카탈로그 상태로 유지되는지.
+| 검사 | 결과 |
+|---|---|
+| `ruff check src tests main.py` | 통과 |
+| `python -m pyright` | 0 errors |
+| 전체 `pytest`, 시스템 Python | 1건 실패, 6건 skip |
+| 전체 `pytest`, `.venv` 패키지 우선 | 1건 실패, 1건 skip |
 
-### [ISSUE-002] AI 채팅 전체 히스토리 무제한 전송 (토큰 가드 없음)
+- 두 실행 모두 `test_advanced_pages_follow_explicit_theme_with_dark_os_palette`가 실패했다. 첫 실행의 원인은 로컬 환경에 `qframelesswindow` 모듈이 없는 것이다. 두 번째는 자식 프로세스가 90초 안에 끝나지 않았으며, 원인은 확정하지 못했다. 제품 결함으로 분류하지 않았다.
+- `.venv`에는 pytest가 없어 시스템의 테스트 도구를 함께 사용했다. 새 패키지는 설치하지 않았다.
 
-* **위치:** [src/core/ai/service.py](D:\twbeatles-repos\pdf-master\src\core\ai\service.py) (`ask_about_pdf` → `_history_to_contents(conversation_history or [])` 전체 전달)
-* **우선순위:** Medium
-* **신뢰도:** Likely (전송 코드는 확정, 400 재현은 라이브 키 없이 불가)
-* **문제:** 대화 기록이 개수 상한(40개)만 있고 토큰/문자 상한이 없어, 긴 답변이 누적되면 컨텍스트 초과로 `INVALID_ARGUMENT`(400) 실패가 날 수 있다. chat 경로는 retry 래퍼가 없어 즉시 실패한다 (낭비 재시도는 없지만 복구 수단도 없음).
-* **발생 조건:** 한 PDF에 대한 장문 질의응답을 40개 가까이 누적한 채팅.
-* **영향:** 해당 질문 실패 + 사용자 재시도 유도 없음. 데이터 손실 없음.
-* **근거:** `_history_to_contents`가 슬라이싱 없이 전부 변환하고, 길이·토큰 검사가 어디에도 없다 (`_trim_chat_histories`는 개수만 제한).
-* **반증 확인:** 요약/키워드 경로는 `MAX_TEXT_LENGTH`(30,000자) 캡이 있어 400이 희박하고, `_generate_content`의 retry는 400을 재시도하긴 하나(낭비) 요약 입력이 캡되므로 실질 타격이 작다. 즉 문제는 채팅 경로에 국한된다.
-* **호출/영향 범위:** `ask_about_pdf` ← `ai_ask_question` 워커 ← 채팅 UI. 요약·키워드에는 영향 없음.
-* **권장 수정 방향:** 최근 N개/문자 상한으로 히스토리 슬라이싱 (잘린 경우 meta에 표기), 400 계열을 non-retryable로 분류.
-* **필요한 회귀 테스트:** 40개 × 장문 히스토리 + 모의 400 응답 → (a) 전송 전 슬라이싱되어 호출 히스토리 길이가 상한 이하인지, (b) 400 발생 시 재시도 없이 1회만 호출되고 명확한 에러 메시지가 전달되는지.
+**확인하지 못한 영역**
 
-### [ISSUE-003] 출력 디렉터리의 원자 저장 orphan 임시 파일 미스윕
+- 비교 기능, 검색·표 추출, 레이어, 썸네일, 양식 화면의 세부 동작
+- 실제 Gemini API, 실제 EXE의 자동 업데이트, macOS와 Linux
+- 실제 모니터에서의 마우스 조작. 영역 지우기는 선택 완료 처리 함수를 직접 호출해 확인했다.
+- 실제 업무 문서와 수백 MB급 PDF
 
-* **위치:** [src/core/worker_runtime/io.py](D:\twbeatles-repos\pdf-master\src\core\worker_runtime/io.py) (`atomic_*` — `mkstemp(dir=out_dir, prefix=".pdf_master_")`) vs [src/core/temp_cleanup.py](D:\twbeatles-repos\pdf-master\src\core\temp_cleanup.py) (시스템 temp만 스윕)
-* **우선순위:** Low
-* **신뢰도:** Likely (경로 불일치는 코드로 확정, 발생은 crash/kill 조건부)
-* **문제:** 원자 저장용 임시 파일이 출력 디렉터리에 만들어지는데, orphan 스윕은 시스템 temp 디렉터리만 본다. 저장 중 프로세스 crash/강제종료 시 `.pdf_master_*.tmp.pdf` 등이 사용자 출력 폴더에 영구 잔존한다.
-* **발생 조건:** `os.replace` 이전 시점의 crash/kill (정상 취소 경로는 finally에서 정리됨을 확인).
-* **영향:** 쓰레기 파일 누적. 데이터 손상 없음 (원본은 replace 전까지 untouched).
-* **근거:** `io.py`의 4개 `mkstemp`가 전부 `dir=out_dir`이고, `cleanup_pdf_master_temp_files`의 glob 대상은 `tempfile.gettempdir()`뿐이다.
-* **반증 확인:** 정상 완료·취소·종료 경로는 모두 정리된다 (finally 절, `_cleanup_cancelled_worker`, closeEvent 스윕). 즉 순수 비정상 종료 경로만의 문제다.
-* **호출/영향 범위:** 모든 파일 출력 모드 공통 (`atomic_pdf/text/binary/pixmap_save`).
-* **권장 수정 방향:** 시작 시 `last_output_dir`/최근 출력 디렉터리에도 동일 접두사 스윕을 적용하거나, orphan 감지 시 로그로 안내.
-* **필요한 회귀 테스트:** `mkstemp` 후 `replace` 전 예외 주입 → orphan 파일 생성 확인 → 스윕 함수 호출 후 제거되는지.
+## 4. Findings
 
-### [ISSUE-004] Undo 복원 실패가 성공으로 기록됨
+심각도는 피해의 크기, 우선순위(P0~P3)는 고칠 순서다. ISSUE-001~008이 High-Risk Issues(Critical·High)이고, 009부터는 Medium과 Low다.
 
-* **위치:** [src/ui/window_undo/backup.py](D:\twbeatles-repos\pdf-master\src\ui\window_undo\backup.py) (`_restore_from_backup`, `_redo_from_output`) + [src/core/_undo_impl/manager.py](D:\twbeatles-repos\pdf-master\src\core\_undo_impl\manager.py) (`undo`/`redo`)
-* **우선순위:** Low
-* **신뢰도:** Likely (실패 삼킴은 코드로 확정, 트리거는 외부 개입 조건부)
-* **문제:** 백업이 없거나 복원 복사가 실패하면 경고 다이얼로그만 띄우고 `return`한다 (예외 없음). `UndoManager`는 콜백이 raise해야 스택을 되돌리므로, 복원이 안 됐는데도 기록이 redo 스택으로 이동하고 성공 토스트(`history.py`)까지 표시될 수 있다.
-* **발생 조건:** 백업 파일의 외부 삭제·백신 격리·권한 변경 후 undo/redo. (3종 cleanup은 스택内 백업을 보호하므로 내부 경로로는 발생하지 않음을 확인.)
-* **영향:** 상태 표시 불일치. 원본을 잘못된 내용으로 덮지 않으므로 데이터 손상 없음.
-* **근거:** `_restore_from_backup`의 `return` 3곳 모두 raise 없음 + `manager.undo()`의 스택 복구가 `except` 블록에만 있음.
-* **반증 확인:** 200MB 초과 원본은 `_create_backup_for_undo`가 `""`를 반환하고 `_pending_undo` 자체가 등록되지 않아 이 경로에 닿지 않는다. 즉 도달 경로는 외부 개입으로 한정된다.
-* **호출/영향 범위:** `_undo_action`/`_redo_action` ← undo/redo 버튼·단축키.
-* **권장 수정 방향:** 복원 실패 시 `False`/예외를 반환하고, `_undo_action`에서 실패를 감지해 스택 이동 없이 에러만 표시.
-* **필요한 회귀 테스트:** 백업 파일을 삭제한 뒤 undo → 스택 길이 불변 + 에러 다이얼로그 표시 + redo 스택에 추가되지 않음.
+### [ISSUE-001] "완전히 지우기" 결과 파일에 원래 내용이 남는다
+
+- **위치:** [redaction.py:46-48](src/core/worker_ops/annotation/redaction.py#L46-L48) `redact_text`, 같은 파일 `redact_area`, [replace.py:16](src/core/worker_ops/annotation/textbox_impl/replace.py#L16) `replace_text_in_rect`, [split_delete.py](src/core/worker_ops/page/split_delete.py) `delete_pages`, [save_profiles.py:9](src/core/worker_runtime/save_profiles.py#L9)
+- **심각도 및 우선순위:** Critical / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 지우기 작업은 페이지에 새 내용을 연결하지만, 기본 저장 프로필 `"fast": {}`에는 `garbage` 옵션이 없다. 연결이 끊긴 이전 콘텐츠 객체가 결과 파일에 그대로 기록된다. 특별한 조건 없이 발생한다.
+- **실제 영향:** 화면과 일반 텍스트 추출에서는 사라지지만, 파일 내부를 읽으면 원문을 복구할 수 있다. 개인정보를 지운 문서를 외부에 전달하는 용도에서 정보가 유출된다.
+- **코드·테스트 근거:**
+  - 일반, 압축, 객체 스트림 형식의 원본 3종 모두에서 `redact_text`, `redact_area`, `replace_text_in_rect`, `delete_pages` 결과에 원래 문자열이 남았다.
+  - PyMuPDF를 쓰지 않고 파일의 원시 스트림만 풀어 본 검사에서도 같은 결과였다.
+  - 이미지 위를 지운 경우에도 참조가 끊긴 원본 이미지 객체가 원래 픽셀 그대로 남았다.
+- **반증 검토 및 보호 장치:** 페이지에 연결된 내용에서는 정상적으로 제거된다. 같은 파일을 `garbage=1`로 다시 저장하거나 문서 위생·용량 줄이기를 거치면 잔존이 0건이 됐다. `split`은 필요한 페이지만 새 문서로 옮기므로 잔존하지 않았다. 사용자에게 추가 저장이 필요하다는 안내는 없다.
+- **호출 관계 및 영향 범위:** 「글자·영역 완전히 지우기」, 「영역 글자 바꾸기」, 「페이지 삭제」. `remove_annotations`에서도 지운 메모의 원문이 남았다.
+- **권장 수정 방향:** 내용을 제거하는 작업은 `garbage=3` 이상으로 저장한다. 호출자가 더 약한 옵션으로 낮추지 못하게 하고, 증분 저장도 금지한다. 기존 결과물을 다시 저장하라는 릴리스 안내가 필요하다.
+- **회귀 테스트:** 고유 문자열과 단색 이미지가 있는 PDF를 각 모드로 처리한다 → 결과의 모든 객체를 압축 해제해 검색했을 때 평문, hex 문자열, 원본 이미지가 0건이어야 한다.
+
+### [ISSUE-002] 회전된 페이지에서 화면 좌표와 PDF 좌표가 어긋난다
+
+- **위치:** [redaction.py](src/core/worker_ops/annotation/redaction.py) `redact_area`, [region_select.py:42](src/ui/preview_widget/region_select.py#L42) `map_viewport_rect_to_page_points`, [interaction_region.py](src/ui/preview_widget/interaction_region.py) `_on_region_selection_finished`
+- **심각도 및 우선순위:** High / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 미리보기는 회전이 적용된 좌표를 돌려주는데, 작업은 이를 회전 전 좌표로 사용한다. `/Rotate`가 90·180·270도인 페이지에서 발생한다. 앱의 회전 기능도 이런 페이지를 만든다.
+- **실제 영향:** 민감 정보는 남고 다른 위치가 지워진다. 완료 메시지는 "1곳을 지웠습니다"다. 글자 넣기도 다른 위치와 방향으로 들어간다.
+- **코드·테스트 근거:** 앱에서 90도 회전한 파일의 글자를 선택해 지우자, 성공 메시지와 함께 `SECRETWORD`가 그대로 추출됐다. 회전하지 않은 페이지는 정상이었다. 180도와 270도도 워커 실행에서 같은 결과였다. `insert_textbox`는 90도 페이지의 (300, 300)을 지정했을 때 화면상 약 (527, 300)에 세로로 들어갔다.
+- **반증 검토 및 보호 장치:** 확인 창은 좌표만 보여 주므로 잘못된 변환을 알아채기 어렵다. 좌표 변환 코드(`derotation_matrix`)는 `src`에 없다. 잘린(CropBox) 페이지의 영역 지우기는 정상이었다. 글자가 화면에 여전히 보이므로 결과를 확인하면 발견할 수 있다.
+- **호출 관계 및 영향 범위:** `redact_area`, `insert_textbox`는 확인했다. 같은 좌표를 받는 영역 글자 바꾸기·추출, 도형, 링크도 점검해야 한다.
+- **권장 수정 방향:** 작업 인자를 "화면 기준 좌표"로 통일하고 워커 입구에서 한 번만 `page.derotation_matrix`를 적용한다. 글자 넣기는 회전 방향도 함께 보정한다.
+- **회귀 테스트:** 0·90·180·270도 페이지에서 보이는 글자 영역을 선택해 지운다 → 대상 글자는 없어지고 옆 글자는 남아야 한다.
+
+### [ISSUE-003] 암호가 걸린 PDF를 편집하면 암호가 조용히 사라진다
+
+- **위치:** [io.py:311-323](src/core/worker_runtime/io.py#L311-L323) `atomic_pdf_save`, [save_profiles.py](src/core/worker_runtime/save_profiles.py)
+- **심각도 및 우선순위:** High / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 저장할 때 `encryption`을 지정하지 않는다. PyMuPDF의 기본값은 암호화 없음이다. 미리보기에서 암호를 입력한 뒤 편집하면 발생한다.
+- **실제 영향:** 누구나 열 수 있는 파일이 만들어진다. 같은 경로에 저장하면 원본의 암호와 권한 제한이 사라진다.
+- **코드·테스트 근거:** 회전, 워터마크, 용량 줄이기, 페이지 삭제, 문서 정보 수정의 결과가 모두 `needs_pass=0`이었다. 실제 앱 창에서 같은 경로로 회전 저장했을 때도 같았으며 경고는 없었다.
+- **반증 검토 및 보호 장치:** 암호 걸기, 암호 풀기, 일괄 암호화는 의도대로 동작한다. 병합은 암호 파일을 건너뛰고 개수를 알린다. 다른 편집에는 확인이나 안내가 없다.
+- **호출 관계 및 영향 범위:** `_atomic_pdf_save`를 쓰는 편집 기능 전반.
+- **권장 수정 방향:** 원본이 암호화된 문서면 `PDF_ENCRYPT_KEEP`을 기본으로 한다. 새 문서로 재구성하는 작업은 암호를 유지할 수 없으므로 저장 전에 확인을 받거나 막는다.
+- **회귀 테스트:** AES-256 PDF를 암호와 함께 각 편집 모드로 처리한다 → 결과가 암호를 요구하고 기존 암호로 열려야 한다. 유지할 수 없는 모드는 명시적으로 알려야 한다.
+
+### [ISSUE-004] 배경색을 같은 파일에 저장하면 원본은 바뀌고 실패로 표시된다
+
+- **위치:** [watermark.py:221-248](src/core/worker_ops/annotation/watermark.py#L221-L248) `add_background`, [main_window_worker.py:262](src/ui/main_window_worker.py#L262)
+- **심각도 및 우선순위:** High / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** Windows에서 같은 경로에 저장하면 파일 교체를 위해 문서를 닫는다. 그 뒤 완료 메시지를 만들며 `len(doc)`을 호출해 `document closed` 예외가 난다.
+- **실제 영향:** 원본은 이미 바뀌었는데 오류 창이 뜨고, 실패 처리가 되돌리기 백업까지 지운다. 사용자는 이전 상태로 돌아갈 수 없다.
+- **코드·테스트 근거:** 실제 앱 창에서 원본 변경, 배경 픽셀 변경, 오류 창, 되돌리기 기록 0건, 백업 폴더 비어 있음을 한 번에 확인했다.
+- **반증 검토 및 보호 장치:** 다른 경로에 저장하면 정상이다. 회전, 순서 뒤집기, 지우기, 위생, 평탄화, 자르기, 병합의 같은 경로 저장은 통과했다.
+- **호출 관계 및 영향 범위:** `add_background`의 같은 경로 저장. 저장 뒤 문서를 다시 읽는 코드는 모두 같은 위험이 있다(ISSUE-020).
+- **권장 수정 방향:** 페이지 수를 저장 전에 구한다. 별도로, 교체가 끝난 뒤의 예외는 되돌리기 백업을 지우지 않도록 "저장 완료" 상태를 기록한다.
+- **회귀 테스트:** 같은 경로로 배경색을 추가한다 → 성공 신호 1회, 오류 0회, 되돌리기 후 원본 바이트가 복원돼야 한다.
+
+### [ISSUE-005] 화면의 텍스트 워터마크가 항상 실패한다
+
+- **위치:** [security_impl/actions.py:47](src/ui/tabs_basic/security_impl/actions.py#L47) `action_watermark`, [watermark.py:20-152](src/core/worker_ops/annotation/watermark.py#L20-L152) `watermark`
+- **심각도 및 우선순위:** High / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 화면은 글자와 색만 보내고, 워커는 기본 회전값 45도를 `insert_text(rotate=45)`에 넘긴다. PyMuPDF는 90도 단위만 허용한다. 기본 사용만으로 발생한다.
+- **실제 영향:** 주요 기능을 전혀 쓸 수 없다. 오류 문구는 `bad rotate value`다.
+- **코드·테스트 근거:** 실제 앱 창에서 재현했다. 회전값을 0으로 줘도 한글은 둘째 페이지에서 `need font file or buffer`로 실패했다. CJK 글꼴을 첫 페이지에만 등록하기 때문이다.
+- **반증 검토 및 보호 장치:** 일괄 처리의 워터마크는 별도 코드이며 정상 동작해 우회할 수 있다. 원본은 손상되지 않는다. 테스트는 일괄 처리와 메서드 존재만 확인한다.
+- **호출 관계 및 영향 범위:** 워터마크·보안 탭.
+- **권장 수정 방향:** 임의 각도는 `morph` 또는 `TextWriter`로 처리하고, 글꼴은 쓰는 페이지마다 등록한다.
+- **회귀 테스트:** 화면이 보내는 인자 그대로 영문과 한글 워터마크를 3쪽 PDF에 적용한다 → 모든 쪽에서 글자가 추출돼야 한다.
+
+### [ISSUE-006] 텍스트 → PDF를 화면에서 쓸 수 없다
+
+- **위치:** [lists.py:110](src/ui/common_widgets/lists.py#L110) `add_file`, [convert.py:133](src/ui/tabs_basic/convert.py#L133), [preflight.py:290](src/core/worker_runtime/preflight.py#L290)
+- **심각도 및 우선순위:** High / P0
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 두 단계에서 막힌다. 첫째, PDF 전용 `FileListWidget`이 `.txt`와 `.md`를 말없이 버린다. 둘째, 목록을 통과하더라도 사전 검증이 `files`를 PDF로 검사한다. `images_to_pdf`만 예외로 처리돼 있다.
+- **실제 영향:** 파일을 골라도 목록이 비어 있고, 실행하면 파일을 추가하라는 경고만 나온다.
+- **코드·테스트 근거:** 앱 창에서 추가 후 목록이 `[]`였다. `run()`을 직접 실행하면 "PDF 파일이 손상되었거나 올바른 PDF가 아닙니다"로 거부됐다.
+- **반증 검토 및 보호 장치:** [test_worker_pymupdf_extras.py](tests/test_worker_pymupdf_extras.py)는 `worker.text_to_pdf()`를 직접 호출해 두 단계를 모두 건너뛴다. v4.6.1의 `files` 키 수정만으로는 해결되지 않았다.
+- **호출 관계 및 영향 범위:** 변환 탭의 텍스트 → PDF.
+- **권장 수정 방향:** 텍스트용 목록 위젯을 두고, 작업 명세에 입력 파일 종류를 선언해 검증이 이를 따르게 한다. 차단이 풀리면 CP949 파일이 깨진 채 성공하는 문제([compose/ops.py:254](src/core/worker_ops/compose/ops.py#L254)의 `errors="replace"`)도 드러나므로 함께 처리한다.
+- **회귀 테스트:** 앱 창에서 UTF-8과 CP949 `.txt`, `.md`를 추가해 실행한다 → 목록에 표시되고 결과 PDF에서 한글이 정확히 추출돼야 한다.
+
+### [ISSUE-007] 중복 페이지 제거가 서로 다른 페이지를 지운다
+
+- **위치:** [cleanup/helpers.py:97-108](src/core/worker_ops/cleanup/helpers.py#L97-L108) `_page_signature`
+- **심각도 및 우선순위:** High / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 페이지 이미지의 앞 50,000바이트만 비교한다. A4보다 큰 페이지이면서 글자가 없고 차이가 아래쪽에만 있을 때 같은 페이지로 판단한다.
+- **실제 영향:** 스캔 도면이나 슬라이드의 고유 페이지가 삭제된다.
+- **코드·테스트 근거:** A3, 1920×1080, 1684×2384 크기에서 서로 다른 3장 중 2장이 삭제됐다. A4는 정상이었다.
+- **반증 검토 및 보호 장치:** 확인 창이 삭제 예상 개수를 보여 주지만 같은 함수로 계산하므로 같은 오류를 낸다. 새 파일로 저장하면 원본은 남는다.
+- **호출 관계 및 영향 범위:** `dedupe_pages`, `estimate_dedupe_page_removals`.
+- **권장 수정 방향:** 전체 픽셀과 페이지 크기를 해시에 포함하고, 해시가 같으면 삭제 전에 더 높은 해상도로 다시 비교한다.
+- **회귀 테스트:** 아래쪽 10%만 다른 A3 이미지 3장 → 삭제 0건. 같은 페이지 2장 → 삭제 1건.
+
+### [ISSUE-008] 폴더 출력 작업이 기존 파일을 확인 없이 덮어쓴다
+
+- **위치:** [split_delete.py:42](src/core/worker_ops/page/split_delete.py#L42), [98행](src/core/worker_ops/page/split_delete.py#L98), [156행](src/core/worker_ops/page/split_delete.py#L156), [images_markdown.py:58](src/core/worker_ops/extract/images_markdown.py#L58), [io.py:35](src/core/worker_runtime/io.py#L35) `build_safe_attachment_output_path`
+- **심각도 및 우선순위:** High / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 출력 이름이 고정돼 있고 디스크에 같은 이름이 있는지 확인하지 않는다. 같은 폴더에 두 번 추출하거나, 첨부 파일 이름이 폴더의 기존 파일과 같으면 발생한다.
+- **실제 영향:** 앞선 결과나 사용자의 파일이 사라진다. 되돌리기도 제공되지 않는다.
+- **코드·테스트 근거:** 1~2쪽을 뽑은 뒤 5쪽을 뽑자 앞 결과가 사라졌다. 폴더의 `budget.xlsx`가 PDF 안의 같은 이름 첨부로 바뀌었다. 서로 다른 PDF의 이미지를 추출하자 `page1_img1.png`가 덮어써졌다.
+- **반증 검토 및 보호 장치:** 폴더 선택 창은 덮어쓰기를 묻지 않는다. 첨부의 중복 이름 처리는 같은 실행 안에서만 작동한다. 폴더 밖으로 나가는 경로는 올바르게 차단된다.
+- **호출 관계 및 영향 범위:** `split`, `split_by_pages`, `extract_images`, `extract_attachments`.
+- **권장 수정 방향:** 이미지 변환에 이미 쓰는 `name__2` 방식의 충돌 회피를 공통으로 적용한다.
+- **회귀 테스트:** 같은 이름의 기존 파일이 있는 폴더에 각 작업을 실행한다 → 기존 바이트는 그대로이고 새 이름의 결과가 생겨야 한다.
+
+### [ISSUE-009] 페이지를 재구성하는 작업은 Windows에서 같은 파일에 저장할 수 없다
+
+- **위치:** [io.py:303-345](src/core/worker_runtime/io.py#L303-L345) `atomic_pdf_save`, [reorder_rotate.py:80](src/core/worker_ops/page/reorder_rotate.py#L80), [blank_dedupe.py](src/core/worker_ops/cleanup/blank_dedupe.py), [geometry.py:68](src/core/worker_ops/transform/geometry.py#L68)
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 저장 대상은 새 문서인데 원본 문서가 열린 채 남아 있다. `same_target` 판단이 새 문서의 이름만 보므로 원본을 닫지 못한다.
+- **실제 영향:** 작업이 실패하고 "파일을 열 권한이 없습니다: ….pdf_master_xxx.tmp.pdf"라는 잘못된 안내가 나온다. 원본은 보존된다.
+- **코드·테스트 근거:** `reorder`, `resize_pages`, `impose_nup`, `remove_blank_pages`, `dedupe_pages`가 `WinError 5`로 실패했다. 원본, 대상, 출력이 모두 같은 파일이면 `replace_page`와 `copy_page_between_docs`도 실패했다.
+- **반증 검토 및 보호 장치:** 미리보기는 먼저 닫히므로 원인이 아니다. 다른 이름으로 저장하면 정상이다. macOS와 Linux에서는 열린 파일 교체가 허용돼 발생하지 않을 가능성이 높다.
+- **호출 관계 및 영향 범위:** 위 7개 모드. 작업 명세에는 `same_path_safe=True`로 선언돼 있다.
+- **권장 수정 방향:** 저장 함수에 원본 문서를 넘겨 교체 직전에 닫거나, 새 문서를 다 만든 뒤 원본을 먼저 닫는다.
+- **회귀 테스트:** `same_path_safe` 모드 전체를 Windows에서 같은 경로로 `run()`한다 → 모두 성공해야 한다.
+
+### [ISSUE-010] 순서 바꾸기 등이 목차, 첨부, 링크를 안내 없이 없앤다
+
+- **위치:** [reorder_rotate.py:80](src/core/worker_ops/page/reorder_rotate.py#L80) `reorder`, [blank_dedupe.py](src/core/worker_ops/cleanup/blank_dedupe.py), [geometry.py:68](src/core/worker_ops/transform/geometry.py#L68) `resize_pages`, [sanitize_nup.py:154](src/core/worker_ops/cleanup/sanitize_nup.py#L154) `impose_nup`, [compose/ops.py:102](src/core/worker_ops/compose/ops.py#L102) `merge`
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Confirmed (`dedupe_pages`는 같은 구조라는 코드 근거)
+- **문제 및 발생 조건:** 새 문서로 페이지를 옮기면서 문서 단위 정보를 복사하지 않는다.
+- **실제 영향:** 성공 메시지만 나오므로 손실을 모른 채 원본을 지울 수 있다.
+- **코드·테스트 근거:**
+
+| 작업 | 목차 | 문서 제목 | 첨부 | 링크 | 메모 | 양식 |
+|---|---|---|---|---|---|---|
+| 순서 바꾸기, 빈 페이지 제거 | 소실 | 소실 | 소실 | 소실 | 유지 | 유지 |
+| 크기 바꾸기 | 소실 | 유지 | 소실 | 소실 | 소실 | 소실 |
+| 여러 쪽 모아 찍기 | 소실 | 소실 | 소실 | 소실 | 소실 | 소실 |
+| 합치기(파일 1개) | 소실 | 소실 | 소실 | 유지 | 확인 안 함 | 확인 안 함 |
+
+- **반증 검토 및 보호 장치:** 순서 뒤집기와 페이지 삭제는 정보를 보존한다. 모아 찍기에서 메모와 양식이 사라지는 것은 형식상 자연스럽지만 안내가 없다.
+- **호출 관계 및 영향 범위:** 위 6개 모드.
+- **권장 수정 방향:** 페이지 순서 변경과 제거는 새 문서 대신 `doc.select()`를 쓴다. 보존할 수 없는 작업은 사라지는 항목을 완료 메시지에 표시한다.
+- **회귀 테스트:** 목차, 제목, 첨부, 링크가 있는 PDF로 실행한다 → 정보가 유지되거나 경고가 나와야 한다.
+
+### [ISSUE-011] 스탬프, 서명자 이름, 페이지 번호의 한글이 깨진다
+
+- **위치:** [signatures.py:51](src/core/worker_ops/annotation/signatures.py#L51) `add_stamp`, [140행](src/core/worker_ops/annotation/signatures.py#L140) `insert_signature`, [mutate.py:20](src/core/worker_ops/page/mutate.py#L20) `add_page_numbers`
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 한글을 지원하지 않는 `helv` 글꼴로 고정돼 있다. 한국어 화면의 기본 스탬프인 "기밀"만 골라도 발생한다.
+- **실제 영향:** 깨진 글자가 문서에 찍히는데 성공으로 표시된다.
+- **코드·테스트 근거:** "기밀"은 `··`, 서명자 "홍길동"은 `???: ???`, `{n}페이지` 번호는 `1???`로 추출됐다.
+- **반증 검토 및 보호 장치:** 글자 넣기와 일괄 워터마크는 CJK 글꼴을 포함하는 공용 함수를 쓰며 정상이다.
+- **호출 관계 및 영향 범위:** 스탬프, 이미지 서명, 페이지 번호.
+- **권장 수정 방향:** 기존 `text_needs_cjk` 경로를 세 기능에 적용한다.
+- **회귀 테스트:** 한글 입력 → 같은 문자열이 추출돼야 한다.
+
+### [ISSUE-012] WEBP, BMP, TIFF 이미지 변환이 항상 실패한다
+
+- **위치:** [convert.py:67](src/ui/tabs_basic/convert.py#L67), [transform/convert.py:18](src/core/worker_ops/transform/convert.py#L18) `convert_to_img`
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 화면은 5개 형식을 제공하지만 `pixmap.save`는 이 세 형식을 지원하지 않는다.
+- **실제 영향:** 안내된 형식의 60%를 쓸 수 없다.
+- **코드·테스트 근거:** 세 형식은 모두 오류, PNG와 JPG는 정상이었다.
+- **반증 검토 및 보호 장치:** 원본에는 영향이 없다. 기존 테스트는 형식이 목록에 보이는지만 확인한다.
+- **호출 관계 및 영향 범위:** PDF → 이미지.
+- **권장 수정 방향:** 이미 포함된 Qt의 `QImage`로 저장하고 패키지에 해당 플러그인이 들어가는지 확인한다. 어렵다면 목록과 문서에서 뺀다.
+- **회귀 테스트:** 5개 형식 모두 실제 변환 → 파일을 다시 열어 크기와 형식을 확인한다.
+
+### [ISSUE-013] 이미 잘린 페이지나 회전된 페이지의 자르기가 틀린다
+
+- **위치:** [geometry.py:40-60](src/core/worker_ops/transform/geometry.py#L40-L60) `crop_pdf`
+- **심각도 및 우선순위:** Medium / P2
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 화면 기준 `page.rect`를 원본 좌표계의 `set_cropbox`에 그대로 넣는다.
+- **실제 영향:** 잘린 페이지는 숨겼던 영역이 다시 보이고, 90도 회전 페이지는 실패한다.
+- **코드·테스트 근거:** CropBox (200, 200, 600, 800)에서 왼쪽을 100 자르자 (100, 0, 400, 600)이 됐고 성공으로 표시됐다. 회전 페이지는 `CropBox not in MediaBox`였다.
+- **반증 검토 및 보호 장치:** 회전도 자르기도 없던 페이지는 정상이다. 자르기는 내용을 지우지 않으므로 복구할 수 있다.
+- **호출 관계 및 영향 범위:** `crop_pdf`.
+- **권장 수정 방향:** 기존 CropBox의 원점과 회전을 반영해 좌표를 변환한다.
+- **회귀 테스트:** 잘린 페이지와 4방향 회전 페이지에서 왼쪽 100 자르기 → 화면상 왼쪽만 줄어야 한다.
+
+### [ISSUE-014] 앱이 닫히기 전에 업데이트가 시작돼 되돌려질 수 있다
+
+- **위치:** [update_installer.py:224](src/core/update_installer.py#L224) `_parent_process_exited`, [update_mixin.py:207-218](src/ui/update_mixin.py#L207-L218) `_apply_staged_update`
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Likely (감지 오류는 Confirmed, 실제 EXE에서의 실패는 미확인)
+- **문제 및 발생 조건:** Windows에서 `os.kill(pid, 0)`은 프로세스 존재 확인이 아니다. 콘솔이 없는 프로세스에서는 앱이 살아 있어도 종료된 것으로 판단한다. 또 헬퍼를 실행한 **다음** 확인 창을 띄우므로, 사용자가 창을 오래 두면 앱이 켜진 채 교체가 진행된다.
+- **실제 영향:** 업데이트가 이전 버전으로 되돌아가고 다음에 다시 받아야 한다.
+- **코드·테스트 근거:** 콘솔 없는 헬퍼와 실행 중인 대체 EXE로 `apply_update`를 돌리자 `rolled_back`(반환 코드 4)이었다. 프로세스를 먼저 종료하면 `applied`였다. 이 실험에서 smoke와 재실행은 모의 처리했다.
+- **반증 검토 및 보호 장치:** 롤백은 정상 동작해 설치본은 보존된다. 확인 창을 바로 닫으면 성공할 수 있다. 콘솔이 있는 환경에서는 반대로 종료된 프로세스도 살아 있다고 판단해 시간 초과가 났다.
+- **호출 관계 및 영향 범위:** Windows 자동 업데이트.
+- **권장 수정 방향:** Windows에서는 `OpenProcess`와 `WaitForSingleObject`로 종료를 기다린다. 확인 창을 먼저 보여 준 뒤 헬퍼를 실행한다.
+- **회귀 테스트:** 콘솔 없는 자식 프로세스에서 살아 있는 PID와 종료된 PID를 각각 확인한다 → `False`, `True`.
+
+### [ISSUE-015] 되돌리기가 덮어쓴 다른 파일을 복구하지 않는다
+
+- **위치:** [window_undo/backup.py:14](src/ui/window_undo/backup.py#L14) `_create_backup_for_undo`, [56행](src/ui/window_undo/backup.py#L56) `_restore_from_backup`
+- **심각도 및 우선순위:** Medium / P1
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 백업은 입력 파일에서 만들고 복원은 출력 경로에 한다. 입력과 다른 기존 파일에 저장한 뒤 되돌리면 발생한다.
+- **실제 영향:** 되돌리기가 성공해도 덮어쓴 파일의 원래 내용은 돌아오지 않는다.
+- **코드·테스트 근거:** 7쪽 `existing.pdf`에 3쪽 원본의 회전본을 저장하고 되돌리자 `existing.pdf`가 3쪽이 됐다.
+- **반증 검토 및 보호 장치:** 저장 창은 덮어쓰기를 묻는다. 같은 경로 저장의 되돌리기는 정상이다.
+- **호출 관계 및 영향 범위:** 되돌리기를 지원하는 단일 입력·출력 작업.
+- **권장 수정 방향:** 출력 파일이 이미 있으면 그 파일을 백업한다. 새로 만든 파일이면 되돌리기의 의미(삭제 또는 미지원)를 정한다.
+- **회귀 테스트:** 위 시나리오에서 되돌린 뒤 7쪽 원본과 바이트가 같아야 한다.
+
+### [ISSUE-016] 이미지 워터마크의 투명도가 적용되지 않는다
+
+- **위치:** [watermark.py:207](src/core/worker_ops/annotation/watermark.py#L207) `image_watermark`
+- **심각도 및 우선순위:** Medium / P2
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** `insert_image(alpha=…)`는 투명도를 바꾸지 않는다. 항상 발생한다.
+- **실제 영향:** 불투명한 이미지가 본문을 가리는데 완료 메시지는 "20%"라고 표시한다.
+- **코드·테스트 근거:** 투명도 0.2로 넣은 빨간 이미지의 픽셀이 (255, 0, 0)이었다.
+- **반증 검토 및 보호 장치:** 원래 반투명한 PNG로 우회할 수 있다. 기존 테스트는 투명도 결과를 확인하지 않는다.
+- **호출 관계 및 영향 범위:** 이미지 워터마크.
+- **권장 수정 방향:** 넣기 전에 이미지의 알파 채널에 투명도를 곱한다.
+- **회귀 테스트:** 흰 배경에 20% 빨강 → 픽셀이 약 (255, 204, 204)여야 한다.
+
+### [ISSUE-017] 일부 분할에서 페이지가 안내 없이 빠진다
+
+- **위치:** [bookmark_ops.py:23](src/core/worker_ops/cleanup/bookmark_ops.py#L23) `split_by_bookmarks`, [split_delete.py](src/core/worker_ops/page/split_delete.py) `split_by_pages`
+- **심각도 및 우선순위:** Medium / P2
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 첫 북마크보다 앞에 있는 페이지는 어느 파일에도 들어가지 않는다. 범위 분할은 잘못된 범위를 건너뛰고 성공으로 표시한다.
+- **실제 영향:** 표지나 서문이 빠진 결과를 전체로 오해할 수 있다. 원본은 남는다.
+- **코드·테스트 근거:** 6쪽 PDF의 첫 북마크가 3쪽이면 1~2쪽이 빠졌다. `9-10`과 `abc`를 섞은 범위는 "1개 파일 생성"으로 끝났다.
+- **반증 검토 및 보호 장치:** 다른 페이지 범위 입력은 잘못된 값을 오류로 처리하므로 정책이 일관되지 않는다.
+- **호출 관계 및 영향 범위:** 두 분할 모드.
+- **권장 수정 방향:** 앞부분을 별도 파일로 저장하고, 잘못된 범위는 실행 전에 거부한다.
+- **회귀 테스트:** 결과 파일의 쪽수 합이 원본과 같아야 한다. 잘못된 범위는 오류이고 생성 파일은 0개여야 한다.
+
+### [ISSUE-018] 회전된 페이지의 페이지 번호 위치가 틀린다
+
+- **위치:** [mutate.py:85](src/core/worker_ops/page/mutate.py#L85) `add_page_numbers`
+- **심각도 및 우선순위:** Low / P2
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 회전된 페이지의 화면 크기를 회전 전 좌표에 쓴다.
+- **실제 영향:** 번호가 본문 위에 세로로 찍힌다.
+- **코드·테스트 근거:** 90도 페이지(842×595)에서 하단 번호가 약 (284, 411)에 세로로 들어갔다.
+- **반증 검토 및 보호 장치:** 회전하지 않은 페이지는 정상이며 되돌릴 수 있다.
+- **호출 관계 및 영향 범위:** `add_page_numbers`. 일괄 워터마크도 90도 페이지에서 글자가 세로로 들어갔다.
+- **권장 수정 방향:** ISSUE-002의 좌표 변환을 함께 쓴다.
+- **회귀 테스트:** 4방향 회전에서 번호가 화면 하단에 가로로 보여야 한다.
+
+### [ISSUE-019] 문서 정보를 빈칸으로 지울 수 없다
+
+- **위치:** [compress_meta.py:117](src/core/worker_ops/transform/compress_meta.py#L117) `metadata_update`
+- **심각도 및 우선순위:** Low / P2
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** `if value` 조건 때문에 빈 값은 "변경 없음"으로 처리된다.
+- **실제 영향:** 작성자나 제목을 지우려 해도 남는데 성공으로 표시된다.
+- **코드·테스트 근거:** 제목을 빈 문자열로 보냈지만 기존 제목이 유지됐다.
+- **반증 검토 및 보호 장치:** 문서 위생 처리로는 지울 수 있다.
+- **호출 관계 및 영향 범위:** 문서 정보 수정.
+- **권장 수정 방향:** "변경 안 함"과 "빈 값"을 구분한다. 화면에는 현재 값을 미리 채운다.
+- **회귀 테스트:** 빈 제목 → 제거, 키 없음 → 유지.
+
+### [ISSUE-020] 같은 파일에 저장하면 전자서명 경고가 나오지 않는다
+
+- **위치:** [mixin_access.py:95](src/core/worker_runtime/mixin_access.py#L95) `_append_signature_warning`
+- **심각도 및 우선순위:** Low / P2
+- **신뢰도:** Confirmed (서명 여부는 모의 값으로 확인)
+- **문제 및 발생 조건:** 저장 뒤 이미 닫힌 문서에서 서명을 조회하고 예외를 무시한다. Windows의 같은 경로 저장에서 발생한다.
+- **실제 영향:** 기존 전자서명이 무효가 될 수 있다는 경고를 받지 못한다.
+- **코드·테스트 근거:** 같은 입력에서 다른 경로는 경고가 나오고 같은 경로는 나오지 않았다.
+- **반증 검토 및 보호 장치:** 저장 결과 자체에는 영향이 없다.
+- **호출 관계 및 영향 범위:** 글자·영역 지우기, 위생, 평탄화. 레이어 설정도 같은 함수를 쓴다.
+- **권장 수정 방향:** 서명 여부를 문서를 연 직후에 확인한다.
+- **회귀 테스트:** 서명이 있는 PDF의 같은 경로와 다른 경로 저장 모두 경고가 있어야 한다.
+
+### [ISSUE-021] AI 채팅을 취소하면 답 없는 질문이 기록에 남는다
+
+- **위치:** [fail.py:14](src/ui/window_worker/fail.py#L14) `clear_ai_worker_flags_on_cancel`
+- **심각도 및 우선순위:** Low / P3
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 실패 처리에는 마지막 질문을 되돌리는 코드가 있지만 취소 처리에는 없다.
+- **실제 영향:** 다음 질문 때 취소한 질문도 대화 내용으로 전송될 수 있다.
+- **코드·테스트 근거:** 취소 처리 함수를 실행한 뒤에도 사용자 질문이 기록에 남았다.
+- **반증 검토 및 보호 장치:** 채팅 비우기로 제거할 수 있다. 실패 경로는 정상이다.
+- **호출 관계 및 영향 범위:** `ai_ask_question` 취소.
+- **권장 수정 방향:** `rollback_chat_on_fail`의 기록 복구 부분을 취소에서도 쓴다.
+- **회귀 테스트:** 질문 후 취소 → 기록이 질문 전과 같고 "생각 중" 표시가 없어야 한다.
+
+### [ISSUE-022] 이름에 점이 있으면 출력 이름의 뒷부분이 잘린다
+
+- **위치:** [io.py:70](src/core/worker_runtime/io.py#L70) `build_unique_output_stem`
+- **심각도 및 우선순위:** Low / P3
+- **신뢰도:** Confirmed
+- **문제 및 발생 조건:** 이미 확장자를 뗀 이름에서 다시 확장자를 제거한다.
+- **실제 영향:** 서로 다른 버전의 파일을 구분하기 어렵다. 일괄 처리에서는 `_processed` 표시도 사라진다.
+- **코드·테스트 근거:** `v1.2 report.v3.pdf` → `v1.2 report_p001.png`, `a.b.pdf`와 `a.c.pdf` → `a.pdf`와 `a__2.pdf`.
+- **반증 검토 및 보호 장치:** 충돌 회피가 있어 덮어쓰지는 않는다.
+- **호출 관계 및 영향 범위:** 이미지 변환, 텍스트 추출, 일괄 처리.
+- **권장 수정 방향:** 두 번째 `splitext`를 제거한다.
+- **회귀 테스트:** `a.b.pdf` 변환 → 결과 이름이 `a.b`로 시작해야 한다.
 
 ## 5. Potential Functional Gaps
 
-* **Confirmed Gap — 전체 테스트 스위트가 CI에 없었다 (조치됨).** 감사 시점의 [checks.yml](D:\twbeatles-repos\pdf-master\.github\workflows\checks.yml)은 테마 회귀 + 앱 smoke + 매니페스트 만료 게이트만 실행했다. Follow-up에서 `full-checks` 작업 (ruff + pyright + 전체 pytest)을 추가했다.
-* **Confirmed behavior (버그 아님, UX 트레이드오프)** — 취소 시 해당 실행에서 만든 *완성된* 출력물도 삭제된다 (`test_cancel_cleanup_*` 3건이 의도된 동작으로 고정, CLAUDE.md에도 명시). 배치 작업처럼 부분 완료물이 유의미한 모드에서는 사용자가 "취소 = 지금까지 한 것은 유지"를 기대할 수 있어, 모드별 정책 분리(배치는 유지 등)를 검토할余地가 있다.
-* **Likely Gap — 재시작 시 원격 Gemini File API 고아 파일.** 업로드 캐시가 인메모리라서 앱 재시작 후 이전 세션의 원격 파일 삭제를 시도할 수 없다. 48시간 자동 만료가 있어 실해는 작다. (종료 시 `shutdown_executor`가 정상 경로를 정리하는 것은 확인.)
-* **추정 — 장시간 네이티브 저장 중 취소 지연.** `doc.save()` 같은 긴 네이티브 호출 사이에는 `cancel_check`가 끼어들 수 없어, 초대형 PDF 저장 중 취소가 수 초 지연될 수 있다. 구조적 한계이며 종료-강제종료 경로가 별도로 있다.
-* **추정 — `tm.get`의 서식 예외 처리 비대칭.** worker용 `get_message`는 `IndexError, KeyError`를 모두 잡지만, UI용 `tm.get`은 `IndexError`만 잡는다. 현재 명명 플레이스홀더(`{n}`, `{total}`) 사용처 2곳은 인자 없이 호출되는 표시용 리터럴이라 무해함을 확인했으나, 향후 인자 전달 실수 시 크래시가 된다.
+### 확인된 공백
+
+- **릴리스가 전체 테스트를 기다리지 않는다.** [release.yml](.github/workflows/release.yml)은 테마 검사와 smoke만 실행한다. 전체 `pytest`는 별도 워크플로에 있어, 테스트가 실패해도 태그를 올리면 배포된다.
+- **1,000쪽을 넘는 범위를 지정할 수 없다.** 1,200쪽 문서에서 `1-1100` 삭제는 거부되고 오류가 두 번 전달된다. 상한 자체는 의도된 보호로 보이지만 README에 안내가 없다.
+- **증분 저장은 화면에서 쓸 수 없다.** 코드에는 있으나 호출하는 화면이 없다. 도달하지 않으므로 현재 결함은 아니다.
+
+### 가능성 높은 공백
+
+- **연결이 끊긴 드라이브의 채팅 기록이 사라질 수 있다.** [normalize.py:36](src/core/_settings_impl/normalize.py#L36)은 현재 없는 파일의 기록을 제외하고, 다음 저장 때 그 상태가 반영된다. 최근 파일도 같다.
+- **설정 파일을 읽지 못할 때 백업이 빠질 수 있다.** [persistence.py:98-112](src/core/_settings_impl/persistence.py#L98-L112)는 JSON 형식 오류만 백업한다. 인코딩 오류 등은 기본값으로 시작한 뒤 덮어쓸 수 있다.
+- **되돌리기 백업이 많은 공간을 쓸 수 있다.** 용량 정리는 시작할 때만 실행되고, 한 세션에서 최대 50단계의 전후 사본이 쌓일 수 있다.
+- **되돌리기 복원은 원자적이지 않다.** [backup.py:74](src/ui/window_undo/backup.py#L74)의 `copy2` 도중 앱이 중단되면 대상 파일이 불완전할 수 있다. 백업은 남는다.
+
+### 검증이 필요한 가설
+
+- 앱을 닫을 때 Gemini 업로드 파일 삭제가 화면 스레드에서 실행돼 종료가 늦어질 수 있다.
+- 대용량 PDF 업로드가 AI 요청 시간 제한에 걸릴 수 있다.
+- 매우 큰 범위 문자열은 해석 중 취소할 수 없다. `1-30000000` 해석에 1.26초가 걸렸다.
+
+### 조사했으나 결함으로 보지 않은 항목
+
+- 작업 완료 직후 스레드가 파괴돼 앱이 종료된다는 가설은 400쪽 PDF로 60회 반복해도 재현되지 않았다.
+- 대기열에서 비밀번호가 제거되는 문제는 작업 중 화면이 잠겨 있어 현실적인 도달 경로를 찾지 못했다.
+- 메모만 있는 페이지는 빈 페이지로 오인되지 않았다.
 
 ## 6. Documentation Mismatches
 
-* **버전 표기 불일치 (조치됨):** 감사 시점에 README/CLAUDE/GEMINI의 `v4.5.18` vs 코드 `4.5.19` 불일치를 확인했고, Follow-up에서 표기를 `4.5.19`로 동기화했다 (이력 섹션·since 표기는 유지). 기능 영향 없음.
-* **AGENTS.md 없음:** 작업 지시에 언급됐으나 파일이 없고, 저장소 어디에서도 참조하지 않는다. 필요한 파일이 아니므로 문제 아님.
-* **그 외 불일치 없음:** CLAUDE.md의 Current Behavior Notes를 표본 대조했다 (원자 저장, 취소 정리 범위, undo 스냅샷 방식, 대기 큐 상한 8, 채팅 single-flight, 업데이트 smoke+롤백). 모두 구현과 일치한다. README의 제한사항·업데이트 동작 설명도 코드와 일치한다.
+| 문서 | 내용 | 실제 |
+|---|---|---|
+| README, README_EN | 텍스트·영역 교정은 "영구 삭제" | 파일 안에 원문이 남음 (001) |
+| README | v4.6.1에서 텍스트 → PDF 수정 | 화면에서 여전히 사용 불가 (006) |
+| README | PNG, JPG, WEBP, BMP, TIFF 변환 | PNG와 JPG만 동작 (012) |
+| README | 텍스트 워터마크의 투명도, 크기, 회전, 위치 설정 | 화면은 글자와 색만 전달하며 실행도 실패 (005) |
+| README | 이미지 워터마크 투명도 조절 | 적용되지 않음 (016) |
+| CLAUDE.md | 단일 입력·출력 작업은 원본 경로에 저장 가능 | 재구성 작업은 Windows에서 실패 (009) |
+| CLAUDE.md | v4.5.20, EXE 이름 v4.5.8 | 4.6.1 |
+| GEMINI.md | v4.5.8, PyQt6 기반 | 4.6.1, PySide6 |
+
+`AGENTS.md`는 저장소에 없다. 참조하는 곳도 확인되지 않아 결함으로 보지 않았다.
 
 ## 7. Recommended Fix Plan
 
-### Phase 1 — Immediate
+### 즉시 수정
 
-* ISSUE-001: 모델 새로고침 백그라운드화 (유일한 체감 장애 경로).
-* ISSUE-002: 채팅 히스토리 상한 + 400 non-retryable (실패 조건 제거가 목적).
-* CI에 `pytest -q`(전체) + `ruff check` + `pyright` 게이트 추가 (가장 싼 회귀 방지책).
+| 순서 | 작업 | 이슈 | 난이도 | 의존 관계 |
+|---|---|---|---|---|
+| 1 | 내용 제거 작업의 `garbage` 저장 강제, 기존 결과물 재저장 안내 | 001 | 낮음 | 없음 |
+| 2 | 화면 좌표 변환을 한 곳으로 통일 | 002 | 중간 | 없음 |
+| 3 | 저장 뒤 문서 접근 제거, 교체 후 되돌리기 백업 보존 | 004, 020 | 낮음 | 없음 |
+| 4 | 암호 유지 저장 | 003 | 중간 | 3번 다음 |
+| 5 | 텍스트 워터마크와 텍스트 → PDF 복구 | 005, 006 | 중간 | 없음 |
 
-### Phase 2 — Stability
+### 안정성 개선
 
-* ISSUE-004: undo 복원 실패의 명시적 에러 전파.
-* ISSUE-003: 출력 디렉터리 orphan 스윕.
-* `tm.get`의 `KeyError` 처리 통일 (worker `get_message`와 동일 수준).
-* 배치 취소 정책 검토 (완성 출력물 유지 옵션).
+| 작업 | 이슈 | 난이도 | 의존 관계 |
+|---|---|---|---|
+| 중복 판정에 전체 픽셀 사용 | 007 | 낮음 | 없음 |
+| 폴더 출력의 이름 충돌 회피 통일 | 008, 022 | 낮음 | 없음 |
+| 같은 경로 저장 시 원본 문서 닫기 | 009 | 중간 | 3번과 함께 설계 |
+| 한글 글꼴, 이미지 형식, 투명도 | 011, 012, 016 | 낮음~중간 | 없음 |
+| 부모 프로세스 종료 대기 교체 | 014 | 중간 | 실제 EXE 검증 필요 |
+| 덮어쓴 파일을 기준으로 되돌리기 백업 | 015 | 중간 | 없음 |
+| 자르기, 페이지 번호 좌표 | 013, 018 | 중간 | 2번 다음 |
+| 분할 누락, 문서 정보, 채팅 취소 | 017, 019, 021 | 낮음 | 없음 |
 
-### Phase 3 — Structural
+### 구조 개선
 
-* `validate_api_key` 등 미사용 공개 메서드 정리 또는 UI 검증 플로우에 연결 (현재 호출처 없음 — 데드 표면 축소).
-* `_init_ai_service`(호출처 없음) 같은 미사용 헬퍼 정리.
-* 장시간 네이티브 호출(`doc.save`, 대용량 렌더)의 취소响应 구조 검토.
+- 작업 명세에 입력 파일 종류, 암호 처리, 문서 정보 보존 여부를 선언하고 공통 코드가 이를 따르게 한다. (중간)
+- 재구성 작업을 `doc.select()` 기반으로 바꾼다. 009와 010을 함께 줄일 수 있다. (중간)
+- 릴리스가 전체 테스트 통과를 조건으로 하게 한다. (낮음)
 
 ## 8. Test Recommendations
 
-* **ISSUE-001 (Integration):** `models.list`를 30초 블로킹하는 모의 클라이언트로 새로고침 버튼 클릭 → 1초 내 슬롯 반환 + 완료 후 콤보 갱신 + 실패 시 기존 목록 유지. 기대: UI 스레드 블로킹 없음.
-* **ISSUE-002 (Unit):** 40개 × 5KB 히스토리로 `_history_to_contents` 호출 → 전송 길이가 상한 이하로 잘리는지. 모의 400 응답 → `generate_content` 재호출 횟수 1회 + 사용자 메시지 명확 전달.
-* **ISSUE-003 (Integration):** `os.replace` 직전 예외 주입으로 orphan 생성 → 스윕 후 `.pdf_master_*` 잔존 0건.
-* **ISSUE-004 (Unit):** 백업 삭제 상태에서 `undo()` → `can_undo` 유지 + redo 스택 길이 0 + 에러 경로 도달.
-* **업데이트 (Integration, 기존 테스트 보완):** 만료된 매니페스트 → `NoUpdateAvailableError`가 아닌 만료 에러로 실패하고 silent 확인에서 상태바 힌트만 표시되는지 (현재 단위 테스트는 서명/검증 중심).
-* **취소 의미 (Regression, 기존 유지):** 배치 5/10 완료 후 취소 → 현행 정책이면 완성물 삭제됨을 명시적으로 고정 (정책 변경 시 이 테스트가 먼저 깨지도록).
-* **보안 (Unit):** `..`, 절대경로, `C:` 드라이브 표기, 예약어(`CON` 등), 제어문자, NUL 바이트를 파일명으로 주입 → 출력이 `output_dir` 하위로 강제되고 예외 없이 거부·대체되는지 (현행 `commonpath` 검사의 경계 케이스 고정 목적).
-* **플랫폼 (Manual):** OneDrive/네트워크 드라이브 출력 + 백신 실시간 감시 환경에서 대용량 저장·undo·업데이트 교체 — 자동화 불가 영역이므로 릴리스 체크리스트에 수동 항목으로.
+가장 큰 공백은 핸들러를 직접 호출하는 테스트가 많다는 점이다. 이 방식은 인자 정규화, 사전 검증, 화면의 실제 인자를 건너뛴다. ISSUE-005와 006이 배포된 이유이기도 하다.
+
+| 종류 | 필요한 테스트 | 관련 이슈 |
+|---|---|---|
+| 통합 | 모든 작업을 화면이 보내는 인자 그대로 `run()`으로 실행 | 005, 006, 012 |
+| 통합 | 같은 경로, 암호 PDF, 회전, CropBox를 조합한 매트릭스 | 002, 003, 004, 009, 013, 018 |
+| 보안 | 결과 파일의 모든 객체를 풀어 지운 문자열과 이미지 검색 | 001 |
+| 단위 | 중복 판정, 출력 이름, 한글 추출, 투명도 픽셀 | 007, 008, 011, 016, 022 |
+| 보존 | 작업 전후의 목차, 첨부, 링크, 메모, 양식 비교 | 010, 017 |
+| 화면 E2E | 파일 추가 → 실행 → 결과 확인 → 되돌리기 | 004, 006, 015 |
+| 동시성 | 채팅 스트리밍 중 취소, 저장 직전과 직후의 취소 | 021 |
+| Windows 패키지 | 확인 창을 1분 이상 열어 둔 상태의 실제 EXE 업데이트 | 014 |
+
+macOS와 Linux를 지원 대상으로 유지한다면 같은 경로 저장과 권한 처리 테스트를 해당 환경에서도 한 번 이상 실행해야 한다.
 
 ## 9. Final Assessment
 
 | 항목 | 평가 | 근거 |
-|------|------|------|
-| Functional Correctness | Good | 핵심 흐름(검증→실행→원자 저장→복원) 전 구간 방어적. High 이상 실제 결함 없음 |
-| Runtime Stability | Acceptable | 단일 워커 + FIFO 큐로 race 원천 차단, 종료 정리 철저. 단 ISSUE-001(UI 프리즈) 1건 |
-| Data Integrity | Good | 원자 교체, same-path 미리보기 close, undo 스냅샷, 업데이트 smoke+롤백 완비 |
-| Error Resilience | Acceptable | 매핑·폴백·재시도 체계적. 단 채팅 400 대응(ISSUE-002)과 undo 실패 기록(ISSUE-004) 보완 필요 |
-| Cross-platform Robustness | Acceptable | 크로스 드라이브 교체·인코딩·경로 traversal 대응 확인. 단 자동 업데이트 Windows 전용(문서화됨), macOS/Linux 실측 없음 |
-| Test Confidence | Needs Work | 439건 통과는 확인했으나 CI가 전체 스위트를 실행하지 않아 회귀 방지 구멍 존재 |
+|---|---|---|
+| 기능 정확성 | 미흡 | 화면에서 쓸 수 없는 기능 2개와, 잘못된 결과를 성공으로 표시하는 경로가 다수 확인됨 |
+| 안정성 | 양호 | 단일 작업 실행과 취소 정리가 견고하고, 60회 반복에서 충돌이 없었음 |
+| 데이터 무결성 | 미흡 | 원자 저장은 좋으나 덮어쓰기, 다른 페이지 삭제, 구조 소실이 있음 |
+| 오류 복구 | 보통 | 업데이트 롤백은 동작함. 되돌리기는 두 경우에 원래 상태를 복구하지 못함 |
+| 보안 | 미흡 | 지운 내용의 잔존과 암호 소실. 첨부 경로 이탈 차단과 업데이트 서명 검증은 갖춰져 있음 |
+| 호환성 | 보통 | Windows의 열린 파일 교체와 프로세스 확인에 문제가 있음. macOS와 Linux는 미확인 |
+| 테스트 신뢰도 | 보통 | 테스트 수는 많으나 실제 실행 경로와 결과 내용을 확인하지 않는 테스트가 있음 |
 
-**실제로 먼저 수정할 문제 3개:**
+**가장 먼저 수정할 문제**
 
-1. AI 모델 목록 새로고침의 백그라운드화 (ISSUE-001)
-2. CI에 전체 테스트 + ruff + pyright 게이트 추가 (§5 Confirmed Gap)
-3. 채팅 히스토리 상한 + 400 non-retryable 분류 (ISSUE-002)
+1. **ISSUE-001과 002:** 지웠다고 안내한 정보가 남는다. 이미 외부에 전달한 문서에도 영향이 있을 수 있다.
+2. **ISSUE-003:** 편집만 해도 암호 보호가 사라진다.
+3. **ISSUE-004:** 원본을 바꾸고 실패로 표시하면서 복구 수단까지 지운다.

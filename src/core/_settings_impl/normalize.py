@@ -33,7 +33,6 @@ def _normalize_chat_histories(value) -> dict:
         if (
             not path_key
             or not isinstance(raw_entries, list)
-            or not os.path.exists(path_key)
         ):
             continue
         history_key = (

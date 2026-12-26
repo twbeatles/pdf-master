@@ -10,6 +10,7 @@ from ...worker_runtime.args import (
     _as_list,
     _as_str,
 )
+from .._pdf_helpers import display_rect_to_page
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
                     page.apply_redactions()
                 self._emit_progress_if_due(int((page_num + 1) / total_pages * 100))
 
-            self._atomic_pdf_save(doc, output_path)
+            self._atomic_pdf_save(doc, output_path, purge=True)
             self.finished_signal.emit(
                 self._append_signature_warning(
                     self._get_msg("msg_redact_done", redact_count), doc
@@ -57,7 +58,7 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
     def redact_area(self):
         """좌표 영역 기반 영구 교정.
 
-        rects: [{page: 1-based, rect: [x0,y0,x1,y1]}, ...] 또는
+        rects: [{page: 1-based, rect: [x0,y0,x1,y1]}, ...] (화면에 보이는 방향 기준) 또는
                page + rect 단일 지정.
         """
         file_path = _as_str(self.kwargs.get("file_path"))
@@ -119,7 +120,10 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
                 self._check_cancelled()
                 page = doc[page_index]
                 for rect in by_page[page_index]:
-                    page.add_redact_annot(rect, fill=fill_color)
+                    # 입력 좌표는 화면(회전 적용) 기준이다
+                    page.add_redact_annot(
+                        display_rect_to_page(page, rect), fill=fill_color
+                    )
                     redact_count += 1
                 try:
                     page.apply_redactions(images=images)
@@ -127,7 +131,7 @@ class WorkerAnnotationRedactionMixin(WorkerHost):
                     page.apply_redactions()
                 self._emit_progress_if_due(int((idx + 1) / max(1, len(pages)) * 100))
 
-            self._atomic_pdf_save(doc, output_path)
+            self._atomic_pdf_save(doc, output_path, purge=True)
             if skipped_invalid > 0:
                 self._update_result_payload(skipped_invalid_rects=skipped_invalid)
                 self.finished_signal.emit(

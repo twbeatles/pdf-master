@@ -18,6 +18,8 @@ class OperationSpec:
     refresh_preview: bool
     cancel_cleanup: str
     output_extensions: tuple[str, ...]
+    #: files / file_path 입력의 종류. "pdf"가 아니면 PDF 헤더를 검사하지 않는다.
+    input_kind: str = "pdf"
 
 
 _DEFAULT_OUTPUT_EXTENSIONS = {
@@ -52,6 +54,7 @@ def _spec(
     refresh_preview: bool | None = None,
     cancel_cleanup: str | None = None,
     output_extensions: tuple[str, ...] | None = None,
+    input_kind: str = "pdf",
 ) -> OperationSpec:
     resolved_refresh_preview = (
         output_kind == "pdf" if refresh_preview is None else refresh_preview
@@ -86,6 +89,7 @@ def _spec(
         output_extensions=output_extensions
         if output_extensions is not None
         else _DEFAULT_OUTPUT_EXTENSIONS.get(output_kind, ()),
+        input_kind=input_kind,
     )
 
 
@@ -352,7 +356,10 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         required_kwargs=("image_path",),
     ),
     "images_to_pdf": _spec(
-        "images_to_pdf", output_kind="pdf", title_key="action_images_to_pdf"
+        "images_to_pdf",
+        output_kind="pdf",
+        title_key="action_images_to_pdf",
+        input_kind="image",
     ),
     "impose_nup": _spec(
         "impose_nup",
@@ -562,6 +569,7 @@ OPERATION_SPECS: dict[str, OperationSpec] = {
         output_kind="pdf",
         title_key="mode_text_to_pdf",
         required_any_kwargs=(("output_path",), ("files", "file_path", "text")),
+        input_kind="text",
     ),
     "watermark": _spec(
         "watermark",

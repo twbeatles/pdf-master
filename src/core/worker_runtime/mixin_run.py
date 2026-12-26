@@ -79,6 +79,9 @@ class WorkerRuntimeRunMixin(WorkerHost):
                     "Unexpected error in %s: %s", self.mode, exc, exc_info=True
                 )
                 self.error_signal.emit(self._get_msg("err_operation_failed", str(exc)))
+        finally:
+            self._opened_encrypted_sources.clear()
+            self._opened_pdf_documents.clear()
 
 
 __all__ = ["WorkerRuntimeRunMixin"]

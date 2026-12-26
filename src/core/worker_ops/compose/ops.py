@@ -11,7 +11,13 @@ from ...worker_runtime.args import (
     _as_list,
     _as_str,
 )
-from .._pdf_helpers import copy_doc_view_settings
+from .._pdf_helpers import (
+    apply_toc,
+    copy_attachments,
+    copy_doc_view_settings,
+    copy_metadata,
+    mapped_toc,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +66,20 @@ def _markdown_to_html(text: str) -> str:
             parts.append(f"<p>{_escape_html(raw_line.strip())}</p>")
     close_list()
     return "".join(parts) or "<p></p>"
+
+
+def _read_text_file(path: str) -> str:
+    """UTF-8, UTF-16(BOM), CP949 순으로 읽는다. 모두 실패하면 UnicodeError."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = data.decode("utf-16")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp949")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _render_story_pages(
@@ -121,6 +141,7 @@ class WorkerComposeOpsMixin(WorkerHost):
         doc_merged = fitz.open()
         first_labels: Any = None
         first_page_count = 0
+        merged_toc: list[list[Any]] = []
         try:
             for idx, path in enumerate(valid_files):
                 self._check_cancelled()  # 취소 체크포인트
@@ -136,6 +157,7 @@ class WorkerComposeOpsMixin(WorkerHost):
                         # 첫 유효 원본의 보기 설정을 이어받는다.
                         # 라벨은 페이지 수가 어긋나면 어색해지므로 단일 파일일 때만.
                         copy_doc_view_settings(doc, doc_merged)
+                        copy_metadata(doc, doc_merged)
                         first_page_count = len(doc)
                         get_labels = getattr(doc, "get_page_labels", None)
                         if callable(get_labels):
@@ -145,7 +167,12 @@ class WorkerComposeOpsMixin(WorkerHost):
                                 logger.debug(
                                     "page labels read skipped", exc_info=True
                                 )
+                    offset = len(doc_merged)
                     doc_merged.insert_pdf(doc)
+                    merged_toc.extend(
+                        mapped_toc(doc, lambda page, base=offset: page + base)
+                    )
+                    copy_attachments(doc, doc_merged)
                     doc.close()
                 except Exception as e:
                     logger.warning(f"Skipping {path}: {e}")
@@ -168,6 +195,7 @@ class WorkerComposeOpsMixin(WorkerHost):
                 except Exception as exc:
                     logger.debug("page labels copy skipped: %s", exc)
 
+            apply_toc(doc_merged, merged_toc)
             self._atomic_pdf_save(doc_merged, output_path)
 
             result_msg = self._get_msg(
@@ -211,7 +239,7 @@ class WorkerComposeOpsMixin(WorkerHost):
                 self._get_msg("msg_images_to_pdf_done", len(files))
             )
         finally:
-            if doc:
+            if doc is not None:
                 doc.close()
 
     def text_to_pdf(self):
@@ -251,9 +279,8 @@ class WorkerComposeOpsMixin(WorkerHost):
         for path in files:
             self._check_cancelled()
             try:
-                with open(path, encoding="utf-8-sig", errors="replace") as handle:
-                    content = handle.read()
-            except OSError:
+                content = _read_text_file(path)
+            except (OSError, UnicodeError):
                 logger.warning("Skipping unreadable text file: %s", path)
                 skipped_count += 1
                 continue
@@ -299,8 +326,11 @@ class WorkerComposeOpsMixin(WorkerHost):
                 self,
             )
             self._check_cancelled()
-            os.replace(tmp_path, output_path)
-            self._record_created_output_path(output_path)
+            rendered = fitz.open(tmp_path)
+            try:
+                self._atomic_pdf_save(rendered, output_path)
+            finally:
+                rendered.close()
         finally:
             if os.path.exists(tmp_path):
                 try:

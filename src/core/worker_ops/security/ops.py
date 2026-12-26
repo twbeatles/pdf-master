@@ -18,6 +18,7 @@ FITZ_PDF_PERM_FORM = int(getattr(fitz, "PDF_PERM_FORM", 0))
 FITZ_PDF_PERM_MODIFY = int(getattr(fitz, "PDF_PERM_MODIFY", 0))
 FITZ_PDF_PERM_PRINT = int(getattr(fitz, "PDF_PERM_PRINT", 0))
 FITZ_PDF_PERM_PRINT_HQ = int(getattr(fitz, "PDF_PERM_PRINT_HQ", 0))
+FITZ_PDF_ENCRYPT_NONE = int(getattr(fitz, "PDF_ENCRYPT_NONE", 1))
 FITZ_PDF_ENCRYPT_AES_256 = int(getattr(fitz, "PDF_ENCRYPT_AES_256", 0))
 
 
@@ -80,7 +81,7 @@ class WorkerSecurityOpsMixin(WorkerHost):
             self._emit_progress_if_due(100)
             self.finished_signal.emit(self._get_msg("msg_encryption_success"))
         finally:
-            if doc:
+            if doc is not None:
                 doc.close()
 
     def decrypt_pdf(self):
@@ -93,10 +94,15 @@ class WorkerSecurityOpsMixin(WorkerHost):
             doc = self._open_pdf_document(file_path, password=password)
 
             self._atomic_pdf_save(
-                doc, output_path, save_profile="compact", garbage=4, deflate=True
+                doc,
+                output_path,
+                save_profile="compact",
+                garbage=4,
+                deflate=True,
+                encryption=FITZ_PDF_ENCRYPT_NONE,
             )
         finally:
-            if doc:
+            if doc is not None:
                 doc.close()
         self._emit_progress_if_due(100)
         self.finished_signal.emit(self._get_msg("msg_decryption_success"))

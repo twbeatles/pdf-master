@@ -6,7 +6,12 @@ import logging
 from typing import Any
 
 from ...optional_deps import fitz
-from .._pdf_helpers import text_needs_cjk
+from .._pdf_helpers import (
+    display_point_to_page,
+    display_rect_to_page,
+    page_rotation,
+    text_needs_cjk,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,16 +47,21 @@ def write_textbox_content(
     opacity: float,
     overlay: bool,
 ) -> bool:
-    """insert_textbox 시도 → 오버플로 시 높이 확장 재시도 → insert_text 폴백."""
+    """insert_textbox 시도 → 오버플로 시 높이 확장 재시도 → insert_text 폴백.
+
+    fitz_rect와 rotation은 화면에 보이는 방향 기준이다. 회전된 페이지에서는 그리기
+    직전에 페이지 좌표와 각도로 바꾼다.
+    """
+    draw_rotation = (rotation + page_rotation(page)) % 360
     try:
         rc = page.insert_textbox(
-            fitz_rect,
+            display_rect_to_page(page, fitz_rect),
             text,
             fontsize=fontsize,
             fontname=fontname,
             color=color,
             align=align,
-            rotate=rotation,
+            rotate=draw_rotation,
             fill_opacity=opacity,
             stroke_opacity=opacity,
             overlay=overlay,
@@ -75,13 +85,13 @@ def write_textbox_content(
         if expanded.height > fitz_rect.height + 0.5:
             try:
                 rc2 = page.insert_textbox(
-                    expanded,
+                    display_rect_to_page(page, expanded),
                     text,
                     fontsize=fontsize,
                     fontname=fontname,
                     color=color,
                     align=align,
-                    rotate=rotation,
+                    rotate=draw_rotation,
                     fill_opacity=opacity,
                     stroke_opacity=opacity,
                     overlay=overlay,
@@ -98,12 +108,12 @@ def write_textbox_content(
                 min(fitz_rect.y0 + float(fontsize), page.rect.y1 - 2),
             )
             n = page.insert_text(
-                baseline,
+                display_point_to_page(page, baseline),
                 text,
                 fontsize=fontsize,
                 fontname=fontname,
                 color=color,
-                rotate=rotation if rotation in (0, 90, 180, 270) else 0,
+                rotate=draw_rotation if draw_rotation in (0, 90, 180, 270) else 0,
                 fill_opacity=opacity,
                 overlay=overlay,
             )

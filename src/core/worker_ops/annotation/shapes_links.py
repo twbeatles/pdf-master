@@ -9,6 +9,7 @@ from ...worker_runtime.args import (
     _as_int,
     _as_str,
 )
+from .._pdf_helpers import display_point_to_page, display_rect_to_page
 
 logger = logging.getLogger(__name__)
 
@@ -51,22 +52,20 @@ class WorkerAnnotationShapesLinksMixin(WorkerHost):
                     fill = tuple(max(0.0, min(1.0, c)) for c in fill)
 
                 if shape_type == "line":
-                    p1 = fitz.Point(shape_info["p1"][0], shape_info["p1"][1])
-                    p2 = fitz.Point(shape_info["p2"][0], shape_info["p2"][1])
+                    p1 = display_point_to_page(page, shape_info["p1"][:2])
+                    p2 = display_point_to_page(page, shape_info["p2"][:2])
                     page.draw_line(p1, p2, color=color, width=width)
                 elif shape_type == "rect":
-                    rect = fitz.Rect(shape_info["rect"])
+                    rect = display_rect_to_page(page, shape_info["rect"])
                     page.draw_rect(rect, color=color, width=width, fill=fill)
                 elif shape_type == "circle":
-                    center = fitz.Point(
-                        shape_info["center"][0], shape_info["center"][1]
-                    )
+                    center = display_point_to_page(page, shape_info["center"][:2])
                     radius = shape_info.get("radius", 50)
                     page.draw_circle(
                         center, radius, color=color, width=width, fill=fill
                     )
                 elif shape_type == "oval":
-                    rect = fitz.Rect(shape_info["rect"])
+                    rect = display_rect_to_page(page, shape_info["rect"])
                     page.draw_oval(rect, color=color, width=width, fill=fill)
 
             self._atomic_pdf_save(doc, output_path)
@@ -112,7 +111,7 @@ class WorkerAnnotationShapesLinksMixin(WorkerHost):
 
             link = {
                 "kind": fitz.LINK_URI if link_type == "uri" else fitz.LINK_GOTO,
-                "from": fitz.Rect(rect),
+                "from": display_rect_to_page(page, rect),
             }
 
             if link_type == "uri":

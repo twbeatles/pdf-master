@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import Counter
+from collections.abc import Callable
 from typing import Any, cast
 
 from ...optional_deps import fitz
@@ -13,6 +14,9 @@ from ...worker_runtime.args import (
 logger = logging.getLogger(__name__)
 _HEADING_MIN_SIZE = 12.0
 _HEADING_SIZE_GAP = 1.5
+#: 중복 후보를 확정할 때 쓰는 해상도와 긴 변의 픽셀 상한
+_DETAIL_DPI = 144.0
+_DETAIL_MAX_PIXELS = 4000.0
 
 
 def _page_text_len(page: Any) -> int:
@@ -55,15 +59,38 @@ def estimate_blank_page_removals(
 def estimate_dedupe_page_removals(doc: Any) -> tuple[int, int]:
     """(제거 예상 중복 페이지 수, 전체 페이지 수) dry-run."""
     total = len(doc)
-    seen: set[str] = set()
-    keep = 0
+    return total - len(find_unique_pages(doc)), total
+
+
+def find_unique_pages(
+    doc: Any, on_page: Callable[[int, int], None] | None = None
+) -> list[int]:
+    """중복을 뺀 쪽 번호(0-based) 목록.
+
+    저해상도 시그니처가 같은 쪽만 고해상도로 다시 비교해, 작은 차이가 있는 쪽을
+    중복으로 지우지 않는다.
+    """
+    total = len(doc)
+    groups: dict[str, list[int]] = {}
+    details: dict[int, str | None] = {}
+
+    def detail(index: int) -> str | None:
+        if index not in details:
+            details[index] = _page_render_digest(doc[index], _DETAIL_DPI)
+        return details[index]
+
+    keep: list[int] = []
     for i in range(total):
-        sig = _page_signature(doc[i])
-        if sig in seen:
+        if on_page is not None:
+            on_page(i, total)
+        signature = _page_signature(doc[i])
+        candidates = groups.setdefault(signature, [])
+        current = detail(i) if signature and candidates else None
+        if current is not None and any(detail(c) == current for c in candidates):
             continue
-        seen.add(sig)
-        keep += 1
-    return total - keep, total
+        candidates.append(i)
+        keep.append(i)
+    return keep
 
 
 def _is_blank_page(page: Any, *, text_threshold: int = 0) -> bool:
@@ -94,21 +121,33 @@ def _is_blank_page(page: Any, *, text_threshold: int = 0) -> bool:
         return False
 
 
+def _page_render_digest(page: Any, dpi: float) -> str | None:
+    """쪽을 그린 결과 전체의 해시. 그릴 수 없으면 None (중복으로 보지 않는다)."""
+    try:
+        scale = dpi / 72.0
+        longest = max(page.rect.width, page.rect.height, 1.0)
+        scale = min(scale, _DETAIL_MAX_PIXELS / longest)
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        digest = hashlib.sha256(f"{pix.width}x{pix.height}".encode("ascii"))
+        digest.update(pix.samples)
+        return digest.hexdigest()
+    except Exception:
+        logger.debug("page render digest failed", exc_info=True)
+        return None
+
+
 def _page_signature(page: Any) -> str:
-    """중복 판별용 시그니처 (텍스트 + 저해상도 해시)."""
-    text = ""
+    """중복 후보를 고르는 시그니처 (텍스트 + 저해상도 전체 픽셀). 실패 시 빈 문자열."""
+    rendered = _page_render_digest(page, 11.0)
+    if rendered is None:
+        return ""
     try:
         text = " ".join((_as_str(page.get_text("text")) or "").split())
     except Exception:
         text = ""
-    digest = hashlib.sha1()
-    digest.update(text.encode("utf-8", errors="ignore"))
-    try:
-        pix = page.get_pixmap(matrix=fitz.Matrix(0.15, 0.15), alpha=False)
-        digest.update(bytes(pix.samples[:50000]))
-        digest.update(f"{pix.width}x{pix.height}".encode("ascii"))
-    except Exception:
-        digest.update(b"no-pix")
+    digest = hashlib.sha256(text.encode("utf-8", errors="ignore"))
+    digest.update(rendered.encode("ascii"))
+    digest.update(f"{page.rect.width:.1f}x{page.rect.height:.1f}".encode("ascii"))
     return digest.hexdigest()
 
 

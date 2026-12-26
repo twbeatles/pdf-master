@@ -1,3 +1,4 @@
+import pytest
 from _deps import require_pyside6
 
 
@@ -97,7 +98,10 @@ def test_is_undo_eligible_mode_matches_single_output_mutations():
     )
 
 
-def test_run_worker_registers_pending_undo_for_newly_supported_mode(monkeypatch):
+@pytest.mark.parametrize("output_exists", [False, True])
+def test_run_worker_registers_pending_undo_for_newly_supported_mode(
+    monkeypatch, tmp_path, output_exists
+):
     require_pyside6()
     import src.ui.main_window_worker as worker_module
     from src.ui.main_window_worker import MainWindowWorkerMixin
@@ -136,7 +140,7 @@ def test_run_worker_registers_pending_undo_for_newly_supported_mode(monkeypatch)
             self.progress_overlay = _OverlayStub()
 
         def _create_backup_for_undo(self, source_path):
-            _ = source_path
+            self.backed_up_path = source_path
             return "backup.pdf"
 
         def set_ui_busy(self, _busy):
@@ -151,9 +155,15 @@ def test_run_worker_registers_pending_undo_for_newly_supported_mode(monkeypatch)
     monkeypatch.setattr(worker_module, "WorkerThread", FakeWorker)
 
     dummy = Dummy()
+    source = str(tmp_path / "src.pdf")
+    output = tmp_path / "out.pdf"
+    if output_exists:
+        output.write_bytes(b"existing output")
     dummy.run_worker(
-        "resize_pages", file_path="src.pdf", output_path="out.pdf", target_size="A4"
+        "resize_pages", file_path=source, output_path=str(output), target_size="A4"
     )
+
+    assert dummy.backed_up_path == (str(output) if output_exists else source)
 
     assert dummy._pending_undo is not None
     assert dummy._pending_undo["action_type"] == "resize_pages"

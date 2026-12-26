@@ -18,6 +18,9 @@ class WorkerHost:
     _last_progress_emit_ts_ms: float
     progress_signal: Any
     partial_result_signal: Any
+    _opened_pdf_documents: list[Any]
+    _opened_encrypted_sources: list[tuple[str, int]]
+
     finished_signal: Any
     error_signal: Any
     cancelled_signal: Any
@@ -60,6 +63,10 @@ class WorkerHost:
         reserved_suffix: str,
         used_stems: set[str],
     ) -> str: ...
+
+    def _unique_output_path(self, output_dir: str, filename: str) -> str: ...
+
+    def _track_opened_document(self, doc: Any, password: str) -> None: ...
 
     def _check_cancelled(self) -> None: ...
 

@@ -462,7 +462,7 @@ def test_apply_update_e2e_success_and_rollback(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(
-        installer.os, "kill", lambda pid, sig: (_ for _ in ()).throw(OSError("gone"))
+        installer, "_parent_process_exited", lambda pid: True
     )
 
     pops: list = []

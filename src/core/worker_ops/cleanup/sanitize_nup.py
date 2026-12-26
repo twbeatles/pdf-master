@@ -10,7 +10,16 @@ from ...worker_runtime.args import (
     _as_int,
     _as_str,
 )
-from .._pdf_helpers import copy_doc_view_settings
+from .._pdf_helpers import (
+    apply_toc,
+    copy_attachments,
+    copy_doc_view_settings,
+    copy_metadata,
+    flatten_overlays,
+    insert_moved_links,
+    mapped_toc,
+    place_page,
+)
 
 logger = logging.getLogger(__name__)
 _HEADING_MIN_SIZE = 12.0
@@ -141,7 +150,7 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
             except Exception:
                 pass
 
-            self._atomic_pdf_save(doc, output_path, save_profile="compact")
+            self._atomic_pdf_save(doc, output_path, save_profile="compact", purge=True)
             self._emit_progress_if_due(100)
             self.finished_signal.emit(
                 self._append_signature_warning(
@@ -181,6 +190,9 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
             per_sheet = cols * rows
             sheet_count = (total + per_sheet - 1) // per_sheet
 
+            flatten_overlays(doc)
+            moved_links: list[list[dict[str, Any]]] = []
+            origins: list[Any] = []
             for sheet_idx in range(sheet_count):
                 self._check_cancelled()
                 new_page = out.new_page(width=sheet_w, height=sheet_h)
@@ -207,9 +219,19 @@ class WorkerCleanupSanitizeNupMixin(WorkerHost):
                     ox = target.x0 + (target.width - rw) / 2
                     oy = target.y0 + (target.height - rh) / 2
                     fit = fitz.Rect(ox, oy, ox + rw, oy + rh)
-                    new_page.show_pdf_page(fit, doc, page_index)
+                    moved_links.append(place_page(new_page, doc, page_index, fit))
+                    origins.append(fit.tl)
                 self._emit_progress_if_due(int((sheet_idx + 1) / sheet_count * 100))
 
+            for page_index, links in enumerate(moved_links):
+                insert_moved_links(
+                    out[page_index // per_sheet],
+                    links,
+                    lambda page: (page // per_sheet, origins[page]),
+                )
+            copy_metadata(doc, out)
+            apply_toc(out, mapped_toc(doc, lambda page: (page - 1) // per_sheet + 1))
+            copy_attachments(doc, out)
             copy_doc_view_settings(doc, out)
             self._atomic_pdf_save(out, output_path)
             self.finished_signal.emit(

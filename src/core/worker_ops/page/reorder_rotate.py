@@ -3,12 +3,12 @@ from __future__ import annotations
 import logging
 
 from ..._typing import WorkerHost
-from ...optional_deps import fitz
 from ...worker_runtime.args import (
     _as_int,
     _as_list,
     _as_str,
 )
+from .._pdf_helpers import copy_attachments
 
 logger = logging.getLogger(__name__)
 
@@ -85,26 +85,46 @@ class WorkerPageReorderRotateMixin(WorkerHost):
             _as_int(page_num) for page_num in _as_list(self.kwargs.get("page_order"))
         ]
 
-        doc_src = None
-        doc_out = None
+        doc = self._open_pdf_document(file_path)
         try:
-            doc_src = self._open_pdf_document(file_path)
-            doc_out = fitz.open()
+            total_pages = len(doc)
+            invalid = [num for num in page_order if num < 0 or num >= total_pages]
+            if invalid or not page_order:
+                self.error_signal.emit(
+                    self._get_msg(
+                        "err_page_out_of_range",
+                        str(invalid[0] + 1) if invalid else "-",
+                        str(total_pages),
+                    )
+                )
+                return
 
-            for idx, page_num in enumerate(page_order):
-                self._check_cancelled()  # 취소 체크포인트
-                doc_out.insert_pdf(doc_src, from_page=page_num, to_page=page_num)
-                self._emit_progress_if_due(int((idx + 1) / len(page_order) * 100))
+            if sorted(page_order) == list(range(total_pages)):
+                # 문서 안에서 옮기면 목차·첨부·링크·암호가 그대로 유지된다
+                current = list(range(total_pages))
+                for target, page_num in enumerate(page_order):
+                    self._check_cancelled()  # 취소 체크포인트
+                    source = current.index(page_num, target)
+                    if source != target:
+                        doc.move_page(source, target)
+                        current.insert(target, current.pop(source))
+                    self._emit_progress_if_due(int((target + 1) / total_pages * 100))
+            else:
+                # 일부만 고르거나 같은 쪽을 반복한 경우. select()는 첨부를 버리므로 되돌린다.
+                self._check_cancelled()
+                original = self._open_pdf_document(file_path)
+                try:
+                    doc.select(page_order)
+                    copy_attachments(original, doc)
+                finally:
+                    original.close()
 
-            self._atomic_pdf_save(doc_out, output_path)
+            self._atomic_pdf_save(doc, output_path)
             self.finished_signal.emit(
                 self._get_msg("msg_reorder_done", len(page_order))
             )
         finally:
-            if doc_out:
-                doc_out.close()
-            if doc_src:
-                doc_src.close()
+            doc.close()
 
     def reverse_pages(self):
         """페이지 역순 정렬"""

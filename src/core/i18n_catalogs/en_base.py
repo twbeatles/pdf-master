@@ -994,6 +994,12 @@ TRANSLATIONS = {
     "shortcut_page_keys": "· PageUp / PageDown / mouse wheel  :  Turn pages (preview)",
     "shortcut_zoom": "· Ctrl + mouse wheel  :  Zoom (preview)",
     "shortcut_focus": "· F11  :  Enlarge the preview",
+    "notice_encryption_reapplied": "The source was password-protected, so the result uses the same password.",
+    "notice_encryption_not_kept": "The source's password or restrictions do not apply to the result. Set them again if needed.",
+    "msg_split_ranges_skipped": "Skipped invalid or out-of-document ranges: {}",
+    "lbl_wm_fontsize": "Font size:",
+    "lbl_wm_rotation": "Rotation:",
+    "pos_tile": "Repeat across page",
 }
 
 __all__ = ["TRANSLATIONS"]

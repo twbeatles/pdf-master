@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from ..._typing import WorkerHost
 from ...constants import (
@@ -13,6 +13,19 @@ from ...worker_runtime.args import (
     _as_dict,
     _as_float,
     _as_str,
+)
+from .._pdf_helpers import (
+    apply_toc,
+    copy_attachments,
+    copy_doc_view_settings,
+    copy_metadata,
+    display_rect_to_page,
+    flatten_overlays,
+    insert_moved_links,
+    mapped_toc,
+    page_rect_to_display,
+    page_rotation,
+    place_page,
 )
 from ..cleanup_ops import _content_bbox
 
@@ -39,7 +52,15 @@ class WorkerTransformGeometryMixin(WorkerHost):
                 self._check_cancelled()
                 rect = page.rect
                 if crop_mode == "content":
+                    # 회전된 페이지의 내용 영역은 회전 전 좌표로 나온다
+                    rotation = page_rotation(page)
+                    if rotation:
+                        page.set_rotation(0)
                     bbox = _content_bbox(page, pad=float(pad or 0.0))
+                    if rotation:
+                        page.set_rotation(rotation)
+                    if bbox is not None:
+                        bbox = page_rect_to_display(page, bbox)
                     if (
                         bbox is None
                         or bbox.is_empty
@@ -57,7 +78,12 @@ class WorkerTransformGeometryMixin(WorkerHost):
                         rect.y1 - float(margins.get("bottom") or 0),
                     )
                 if new_rect.width > 1 and new_rect.height > 1:
-                    page.set_cropbox(new_rect)
+                    # 화면 기준 → 회전 전 좌표 → 기존 CropBox 원점을 더한 MediaBox 좌표
+                    origin = page.cropbox_position
+                    page.set_cropbox(
+                        display_rect_to_page(page, new_rect)
+                        + (origin.x, origin.y, origin.x, origin.y)
+                    )
                 self._emit_progress_if_due(int((i + 1) / total_pages * 100))
 
             self._atomic_pdf_save(doc, output_path)
@@ -74,9 +100,9 @@ class WorkerTransformGeometryMixin(WorkerHost):
         doc = self._open_pdf_document(file_path)
         resized_doc = fitz.open()
         try:
-            metadata = cast(dict[str, Any], doc.metadata or {})
-            if metadata:
-                resized_doc.set_metadata(metadata)
+            flatten_overlays(doc)
+            moved_links: list[list[dict[str, Any]]] = []
+            origins: list[Any] = []
             total_pages = len(doc)
             for i in range(total_pages):
                 page = doc[i]
@@ -98,12 +124,22 @@ class WorkerTransformGeometryMixin(WorkerHost):
                     offset_x + render_w,
                     offset_y + render_h,
                 )
-                new_page.show_pdf_page(target_rect, doc, i)
+                moved_links.append(place_page(new_page, doc, i, target_rect))
+                origins.append(target_rect.tl)
                 self._emit_progress_if_due(int((i + 1) / total_pages * 100))
+
+            for i, links in enumerate(moved_links):
+                insert_moved_links(
+                    resized_doc[i], links, lambda page: (page, origins[page])
+                )
+            copy_metadata(doc, resized_doc)
+            apply_toc(resized_doc, mapped_toc(doc, lambda page: page))
+            copy_attachments(doc, resized_doc)
+            copy_doc_view_settings(doc, resized_doc)
 
             self._atomic_pdf_save(resized_doc, output_path)
             self.finished_signal.emit(
-                self._get_msg("msg_resize_pages_done", len(doc), target_size)
+                self._get_msg("msg_resize_pages_done", total_pages, target_size)
             )
         finally:
             resized_doc.close()

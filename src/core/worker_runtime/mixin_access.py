@@ -35,6 +35,7 @@ class WorkerRuntimeAccessMixin(WorkerHost):
     def _open_pdf_document(self, file_path: str, password: str | None = None):
         doc = fitz.open(file_path)
         if not getattr(doc, "is_encrypted", False):
+            self._track_opened_document(doc, "")
             return doc
 
         candidates: list[str] = []
@@ -47,12 +48,31 @@ class WorkerRuntimeAccessMixin(WorkerHost):
         for candidate in candidates:
             try:
                 if doc.authenticate(candidate):
+                    self._track_opened_document(doc, candidate)
                     return doc
             except Exception:
                 logger.debug("PDF authentication attempt failed", exc_info=True)
 
         doc.close()
         raise ValueError(self._get_msg("err_wrong_password"))
+
+    def _track_opened_document(self, doc: Any, password: str) -> None:
+        """저장 단계에서 필요한 원본 정보(핸들·암호·서명 여부)를 기록한다."""
+        self._opened_pdf_documents = [
+            item
+            for item in getattr(self, "_opened_pdf_documents", [])
+            if not getattr(item, "is_closed", False)
+        ]
+        self._opened_pdf_documents.append(doc)
+        if self._doc_has_digital_signatures(doc):
+            self._opened_signed_document = True
+        metadata = getattr(doc, "metadata", None)
+        if isinstance(metadata, dict) and metadata.get("encryption"):
+            sources = getattr(self, "_opened_encrypted_sources", [])
+            self._opened_encrypted_sources = [
+                *sources,
+                (password, int(getattr(doc, "permissions", 0) or 0)),
+            ]
 
     def _get_msg(self, key: str, *args: object) -> str:
         return get_message(key, *args)
@@ -94,7 +114,10 @@ class WorkerRuntimeAccessMixin(WorkerHost):
 
     def _append_signature_warning(self, message: str, doc: Any) -> str:
         """서명 문서면 결과 메시지에 서명 무효화 경고를 덧붙인다."""
-        if self._doc_has_digital_signatures(doc):
+        # 같은 경로 저장 뒤에는 문서가 닫혀 있으므로 열 때 기록한 값을 우선한다
+        if getattr(
+            self, "_opened_signed_document", False
+        ) or self._doc_has_digital_signatures(doc):
             return f"{message}\n{self._get_msg('warn_signed_doc_modified')}"
         return message
 

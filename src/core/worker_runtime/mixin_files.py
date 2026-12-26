@@ -17,6 +17,7 @@ from .io import (
     record_created_output_path,
     sanitize_attachment_filename,
     try_incremental_pdf_save,
+    unique_output_path,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,10 +49,17 @@ class WorkerRuntimeFilesMixin(WorkerHost):
             output_dir, preferred_stem, reserved_suffix, used_stems
         )
 
+    def _unique_output_path(self, output_dir: str, filename: str) -> str:
+        return unique_output_path(output_dir, filename)
+
     def _atomic_pdf_save(self, doc: Any, output_path: str, **save_kwargs: Any) -> None:
-        if self.kwargs.get("save_mode") == "incremental":
+        # 증분 저장은 이전 내용을 파일에 남기므로 영구 제거 작업에는 쓰지 않는다
+        if self.kwargs.get("save_mode") == "incremental" and not save_kwargs.get(
+            "purge"
+        ):
             # 같은 파일 소규모 편집용: 가능하면 증분 저장, 아니면 전체 저장으로 폴백.
             if try_incremental_pdf_save(self, doc, output_path):
+                self._output_committed = True
                 return
             logger.debug("Incremental save unavailable; using full atomic save")
         atomic_pdf_save(self, doc, output_path, **save_kwargs)

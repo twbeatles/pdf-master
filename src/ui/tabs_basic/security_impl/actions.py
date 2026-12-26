@@ -55,7 +55,15 @@ def action_watermark(self):
     s, _ = self._choose_save_file(tm.get("save"), "watermarked.pdf", "PDF (*.pdf)")
     if s:
         self.run_worker(
-            "watermark", file_path=path, output_path=s, text=text, color=color
+            "watermark",
+            file_path=path,
+            output_path=s,
+            text=text,
+            color=color,
+            fontsize=self.spn_wm_fontsize.value(),
+            rotation=self.spn_wm_rotation.value(),
+            opacity=self.spn_wm_opacity.value() / 100,
+            position=self.cmb_wm_position.currentData(),
         )
 
 

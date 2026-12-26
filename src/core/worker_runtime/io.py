@@ -6,9 +6,16 @@ import re
 import tempfile
 from typing import Any, cast
 
+from ..optional_deps import fitz
 from .save_profiles import resolve_save_kwargs
 
 logger = logging.getLogger(__name__)
+
+#: 내용을 영구 제거하는 작업의 최소 garbage 수준
+PURGE_GARBAGE_LEVEL = 3
+
+#: Qt로 저장하는 이미지 형식 (PyMuPDF Pixmap.save 미지원)
+_QT_IMAGE_FORMATS = {".webp": "WEBP", ".bmp": "BMP", ".tif": "TIFF", ".tiff": "TIFF"}
 
 
 def _mark_document_closed(doc: Any) -> None:
@@ -48,7 +55,10 @@ def build_safe_attachment_output_path(
     candidate = safe_name
     suffix = 1
     lowered = candidate.lower()
-    while lowered in used_names:
+    # 같은 실행에서 쓴 이름뿐 아니라 폴더에 이미 있는 파일도 덮어쓰지 않는다
+    while lowered in used_names or os.path.exists(
+        os.path.join(output_dir_abs, candidate)
+    ):
         candidate = f"{root}_{suffix}{ext}"
         lowered = candidate.lower()
         suffix += 1
@@ -75,10 +85,8 @@ def build_unique_output_stem(
 ) -> str:
     """자동 생성 출력 파일용 stem을 충돌 없이 만든다."""
     output_dir_abs = os.path.abspath(output_dir or ".")
-    safe_name = sanitize_attachment_filename(preferred_stem, "output")
-    safe_stem, _ = os.path.splitext(safe_name)
-    if not safe_stem:
-        safe_stem = "output"
+    # preferred_stem은 이미 확장자를 뗀 이름이다 ("보고서.v3"의 ".v3"를 잘라내지 않는다)
+    safe_stem = sanitize_attachment_filename(preferred_stem, "output")
 
     candidate = safe_stem
     suffix = 2
@@ -92,6 +100,48 @@ def build_unique_output_stem(
 
     used_stems.add(lowered)
     return candidate
+
+
+def unique_output_path(output_dir: str, filename: str) -> str:
+    """폴더에 같은 이름이 있으면 name__2.ext 형태로 비켜 간 경로를 돌려준다."""
+    root, ext = os.path.splitext(filename)
+    candidate = os.path.join(output_dir, filename)
+    suffix = 2
+    while os.path.exists(candidate):
+        candidate = os.path.join(output_dir, f"{root}__{suffix}{ext}")
+        suffix += 1
+    return candidate
+
+
+def _save_pixmap(pixmap: Any, path: str) -> None:
+    """Pixmap을 확장자에 맞는 형식으로 저장한다."""
+    image_format = _QT_IMAGE_FORMATS.get(os.path.splitext(path)[1].lower())
+    if image_format is None:
+        pixmap.save(path)
+        return
+
+    from PySide6.QtGui import QImage, QImageWriter
+
+    if pixmap.alpha or pixmap.n != 3:
+        pixmap = fitz.Pixmap(fitz.csRGB, pixmap)
+        if pixmap.alpha:
+            pixmap = fitz.Pixmap(pixmap, 0)
+    samples = bytes(pixmap.samples)
+    image = QImage(
+        samples,
+        pixmap.width,
+        pixmap.height,
+        pixmap.stride,
+        QImage.Format.Format_RGB888,
+    )
+    dots_per_meter = round((pixmap.xres or 96) / 0.0254)
+    image.setDotsPerMeterX(dots_per_meter)
+    image.setDotsPerMeterY(dots_per_meter)
+    writer = QImageWriter(path, image_format.encode("ascii"))
+    if image_format == "WEBP":
+        writer.setQuality(90)
+    if not writer.write(image):
+        raise ValueError(f"{image_format}: {writer.errorString()}")
 
 
 def record_created_output_path(host: Any, path: str) -> None:
@@ -215,7 +265,7 @@ def atomic_pixmap_save(host: Any, pixmap: Any, output_path: str) -> None:
 
     try:
         host._check_cancelled()
-        pixmap.save(tmp_path)
+        _save_pixmap(pixmap, tmp_path)
         host._check_cancelled()
         os.replace(tmp_path, output_path)
         if not output_existed:
@@ -281,12 +331,106 @@ def try_incremental_pdf_save(host: Any, doc: Any, output_path: str) -> bool:
     return True
 
 
+def _same_file_path(left: str, right: str) -> bool:
+    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(
+        os.path.abspath(right)
+    )
+
+
+def _document_encryption(doc: Any) -> str:
+    try:
+        metadata = doc.metadata
+        value = metadata.get("encryption") if isinstance(metadata, dict) else ""
+        return value if isinstance(value, str) else ""
+    except Exception:
+        return ""
+
+
+def _add_save_notice(host: Any, key: str) -> None:
+    """저장 과정에서 사용자에게 알려야 할 내용을 결과 payload에 남긴다."""
+    try:
+        text = host._get_msg(key)
+        payload = getattr(host, "result_payload", None)
+        existing = payload.get("save_notices") if isinstance(payload, dict) else None
+        notices = list(existing) if isinstance(existing, list) else []
+        if text not in notices:
+            notices.append(text)
+        host._update_result_payload(save_notices=notices)
+    except Exception:
+        logger.debug("Failed to record save notice", exc_info=True)
+
+
+def _preserve_encryption(host: Any, doc: Any, save_kwargs: dict[str, Any]) -> Any:
+    """원본의 암호를 결과에도 유지하도록 저장 옵션을 정한다. 저장할 문서를 돌려준다.
+
+    - 원본 문서를 그대로 고친 경우: 기존 암호화를 유지한다.
+    - 암호가 있는 원본으로 새 문서를 만든 경우: 연 암호로 다시 암호화한다.
+    """
+    if "encryption" in save_kwargs:
+        return doc
+    if _document_encryption(doc):
+        save_kwargs["encryption"] = int(getattr(fitz, "PDF_ENCRYPT_KEEP", 0))
+        return doc
+
+    sources = getattr(host, "_opened_encrypted_sources", None)
+    if not isinstance(sources, list) or not sources:
+        return doc
+    if getattr(host, "mode", "") == "batch":
+        return doc  # 파일마다 독립적으로 처리된다
+
+    password, permissions = next((item for item in sources if item[0]), ("", 0))
+    if getattr(doc, "name", "") or not password:
+        _add_save_notice(host, "notice_encryption_not_kept")
+        return doc
+
+    # 메모리에서 만든 문서를 곧바로 암호화 저장하면 스트림이 깨질 수 있어 한 번 직렬화한다
+    reopened = fitz.open("pdf", doc.tobytes(garbage=1))
+    save_kwargs.update(
+        encryption=int(fitz.PDF_ENCRYPT_AES_256),
+        user_pw=password,
+        owner_pw=password,
+        permissions=permissions,
+    )
+    _add_save_notice(host, "notice_encryption_reapplied")
+    return reopened
+
+
+def _release_documents(host: Any, doc: Any, output_path: str) -> bool:
+    """output_path를 열고 있는 문서를 닫는다. 하나라도 닫았으면 True."""
+    opened = getattr(host, "_opened_pdf_documents", None)
+    candidates = [doc, *(opened if isinstance(opened, list) else [])]
+    # show_pdf_page/insert_pdf의 내부 캐시가 원본 파일을 계속 붙잡고 있으므로 먼저 비운다
+    for cache in ("Graftmaps", "ShownPages"):
+        if isinstance(getattr(doc, cache, None), dict):
+            getattr(doc, cache).clear()
+    released = False
+    for candidate in candidates:
+        try:
+            name = getattr(candidate, "name", "") or ""
+            if (
+                not name
+                or getattr(candidate, "is_closed", False)
+                or not _same_file_path(name, output_path)
+            ):
+                continue
+            candidate.close()
+            _mark_document_closed(candidate)
+            released = True
+        except Exception:
+            logger.debug("Failed to close document before replace", exc_info=True)
+    return released
+
+
 def atomic_pdf_save(host: Any, doc: Any, output_path: str, **save_kwargs: Any) -> None:
     """
     원자적 PDF 저장.
 
     - 같은 디렉터리에 임시 파일로 먼저 저장한 뒤 os.replace로 교체합니다.
     - 저장/교체 사이에 취소가 들어오면 최종 파일을 만들지 않고 취소 처리합니다.
+    - purge=True면 제거한 내용이 파일에 남지 않도록 미사용 객체를 반드시 정리합니다.
+    - 암호가 있는 원본이면 encryption을 따로 지정하지 않는 한 암호를 유지합니다.
+    - 같은 경로 저장이면 교체 직전에 문서를 닫을 수 있으므로, 호출자는 저장 뒤에
+      문서를 다시 읽지 않아야 합니다.
     """
     if not output_path:
         raise ValueError("output_path is required")
@@ -300,25 +444,24 @@ def atomic_pdf_save(host: Any, doc: Any, output_path: str, **save_kwargs: Any) -
     )
     os.close(fd)
 
-    same_target = False
-    try:
-        doc_name = getattr(doc, "name", "") or ""
-        if doc_name:
-            same_target = os.path.abspath(doc_name) == os.path.abspath(output_path)
-    except Exception:
-        same_target = False
-
+    purge = bool(save_kwargs.pop("purge", False))
     resolved_save_kwargs = resolve_save_kwargs(
         doc,
         output_path,
         save_profile=save_kwargs.pop("save_profile", None),
         **save_kwargs,
     )
+    if purge:
+        resolved_save_kwargs["garbage"] = max(
+            PURGE_GARBAGE_LEVEL, int(resolved_save_kwargs.get("garbage") or 0)
+        )
 
+    save_doc = doc
     try:
         host._check_cancelled()
+        save_doc = _preserve_encryption(host, doc, resolved_save_kwargs)
         try:
-            doc.save(tmp_path, **cast(Any, resolved_save_kwargs))
+            save_doc.save(tmp_path, **cast(Any, resolved_save_kwargs))
         except Exception as exc:
             # PyMuPDF 1.28+ 는 linearisation을 제거했다. web 프로필 호환을 위해 재시도.
             if resolved_save_kwargs.get("linear"):
@@ -328,27 +471,28 @@ def atomic_pdf_save(host: Any, doc: Any, output_path: str, **save_kwargs: Any) -
                 )
                 fallback_kwargs = dict(resolved_save_kwargs)
                 fallback_kwargs.pop("linear", None)
-                doc.save(tmp_path, **cast(Any, fallback_kwargs))
+                save_doc.save(tmp_path, **cast(Any, fallback_kwargs))
             else:
                 raise
         host._check_cancelled()
         try:
             os.replace(tmp_path, output_path)
-        except PermissionError:
-            if same_target:
-                try:
-                    doc.close()
-                    _mark_document_closed(doc)
-                except Exception:
-                    logger.debug(
-                        "Failed to close document before replace", exc_info=True
-                    )
+        except PermissionError as exc:
+            # Windows: 결과 경로를 열고 있는 원본(재구성 작업의 원본 포함)을 닫고 재시도
+            if not _release_documents(host, doc, output_path):
+                raise PermissionError(exc.errno, exc.strerror, output_path) from exc
+            try:
                 os.replace(tmp_path, output_path)
-            else:
-                raise
+            except PermissionError as retry_exc:
+                raise PermissionError(
+                    retry_exc.errno, retry_exc.strerror, output_path
+                ) from retry_exc
+        host._output_committed = True
         if not output_existed:
             record_created_output_path(host, output_path)
     finally:
+        if save_doc is not doc:
+            save_doc.close()
         if os.path.exists(tmp_path):
             try:
                 os.remove(tmp_path)

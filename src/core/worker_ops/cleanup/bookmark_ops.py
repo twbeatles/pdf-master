@@ -48,11 +48,20 @@ class WorkerCleanupBookmarkOpsMixin(WorkerHost):
             used_stems: set[str] = set()
             created = 0
 
-            for idx, (_level, title, start_page) in enumerate(entries):
+            # 첫 북마크보다 앞에 있는 쪽(표지 등)도 빠뜨리지 않고 따로 저장한다
+            first_start = max(1, min(entries[0][2], page_count))
+            sections = [(1, "front", first_start)] if first_start > 1 else []
+            lead = len(sections)
+            for _level, title, start_page in entries:
+                sections.append((start_page, title, 0))
+
+            for idx, (start_page, title, stop_page) in enumerate(sections):
                 self._check_cancelled()
                 start = max(1, min(start_page, page_count))
-                if idx + 1 < len(entries):
-                    next_start = max(1, min(entries[idx + 1][2], page_count + 1))
+                if stop_page:
+                    end = stop_page - 1
+                elif idx + 1 < len(sections):
+                    next_start = max(1, min(sections[idx + 1][0], page_count + 1))
                     end = max(start, next_start - 1)
                 else:
                     end = page_count
@@ -61,12 +70,12 @@ class WorkerCleanupBookmarkOpsMixin(WorkerHost):
 
                 safe_title = (
                     re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", title).strip(" .")
-                    or f"part_{idx + 1}"
+                    or f"part_{idx + 1 - lead}"
                 )
                 safe_title = safe_title[:60]
                 stem = self._build_unique_output_stem(
                     output_dir,
-                    f"{base_name}_{idx + 1:02d}_{safe_title}",
+                    f"{base_name}_{idx + 1 - lead:02d}_{safe_title}",
                     ".pdf",
                     used_stems,
                 )
@@ -78,7 +87,7 @@ class WorkerCleanupBookmarkOpsMixin(WorkerHost):
                 finally:
                     part.close()
                 created += 1
-                self._emit_progress_if_due(int((idx + 1) / max(1, len(entries)) * 100))
+                self._emit_progress_if_due(int((idx + 1) / len(sections) * 100))
 
             if created == 0:
                 self.error_signal.emit(self._get_msg("err_split_no_valid_ranges"))

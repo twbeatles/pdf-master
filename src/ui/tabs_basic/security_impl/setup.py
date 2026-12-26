@@ -82,6 +82,35 @@ def setup_edit_sec_tab(self):
         self.cmb_wm_color.addItem(label, userData=value)
     h_w.addWidget(self.cmb_wm_color)
     l_w.addLayout(h_w)
+    wm_form = QFormLayout()
+    self.spn_wm_fontsize = QSpinBox()
+    self.spn_wm_fontsize.setRange(8, 144)
+    self.spn_wm_fontsize.setValue(40)
+    wm_form.addRow(tm.get("lbl_wm_fontsize"), self.spn_wm_fontsize)
+    self.spn_wm_rotation = QSpinBox()
+    self.spn_wm_rotation.setRange(-180, 180)
+    self.spn_wm_rotation.setValue(45)
+    self.spn_wm_rotation.setSuffix("?")
+    wm_form.addRow(tm.get("lbl_wm_rotation"), self.spn_wm_rotation)
+    self.spn_wm_opacity = QSpinBox()
+    self.spn_wm_opacity.setRange(1, 100)
+    self.spn_wm_opacity.setValue(30)
+    self.spn_wm_opacity.setSuffix("%")
+    wm_form.addRow(tm.get("lbl_wm_opacity"), self.spn_wm_opacity)
+    self.cmb_wm_position = QComboBox()
+    for key, position in (
+        ("pos_center", "center"),
+        ("pos_top_center", "top"),
+        ("pos_bottom_center", "bottom"),
+        ("pos_top_left", "top-left"),
+        ("pos_top_right", "top-right"),
+        ("pos_bottom_left", "bottom-left"),
+        ("pos_bottom_right", "bottom-right"),
+        ("pos_tile", "tile"),
+    ):
+        self.cmb_wm_position.addItem(tm.get(key), userData=position)
+    wm_form.addRow(tm.get("lbl_wm_position"), self.cmb_wm_position)
+    l_w.addLayout(wm_form)
     b_w = PrimaryButton(tm.get("btn_apply_watermark"))
     b_w.setObjectName("actionBtn")
     b_w.clicked.connect(self.action_watermark)

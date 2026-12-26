@@ -1,4 +1,4 @@
-# PDF Master v4.7.0
+# PDF Master v4.7.1
 
 📑 **All-in-One PDF Editor** — PySide6 Desktop Application
 
@@ -132,7 +132,7 @@
 
 ### Use the Prebuilt Executable (Windows)
 
-Run `dist/PDF_Master_v4.7.0.exe` directly — no installation required.
+Run `dist/PDF_Master_v4.7.1.exe` directly — no installation required.
 
 ### Run from Source
 
@@ -178,7 +178,7 @@ python main.py
 
 ### 3. Extract / delete / rotate pages
 1. Pick a tool in **Edit Pages**
-2. Extract / Delete: enter a page range (e.g., `1-3, 5, 7-10`)
+2. Extract / Delete: enter a page range (e.g., `1-3, 5, 7-10`) · up to 10,000 pages per operation
 3. Rotate: pick an angle and choose the scope:
    - **All pages** — rotate the entire document
    - **Selected pages** — `Ctrl` / `Shift`-click page thumbnails to choose specific pages
@@ -290,7 +290,7 @@ python main.py --smoke
 powershell -ExecutionPolicy Bypass -File scripts/package_smoke.ps1
 ```
 
-Output: `dist/PDF_Master_v4.7.0.exe` (~64 MB)
+Output: `dist/PDF_Master_v4.7.1.exe`
 
 Type stubs live in the `typings/` directory and are referenced by `pyrightconfig.json`.
 
@@ -299,6 +299,14 @@ Validation baseline: `python -m pytest -q` (one opt-in Gemini smoke may be skipp
 ---
 
 ## 📝 Changelog
+
+### v4.7.1
+
+- Redaction saves now remove unreferenced content. If you shared a PDF redacted with an older version, redact it again from the original and export a fresh copy.
+- Fixed edit placement on rotated pages, password protection during saves, same-file saves, and undo after overwriting a file.
+- Added text watermark size, angle, opacity, and position controls. Fixed TXT/Markdown to PDF and WEBP/BMP/TIFF export.
+- Split outputs avoid filename collisions and report skipped ranges. Cancelled AI questions are removed from chat history.
+- See the [project audit](PROJECT_AUDIT.md) for details.
 
 ### v4.7.0
 - **Region selection fixed (important)**: an area dragged on the preview could be applied to a different place in the document. If you used dragging with area redaction or Insert Textbox in an earlier version, please check the resulting files

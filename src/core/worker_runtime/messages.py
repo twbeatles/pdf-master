@@ -164,6 +164,9 @@ FALLBACK_MESSAGES = {
     "extract_search_total": "총 {}개 발견 ({}페이지)",
     "extract_search_page": "페이지 {}: {}개",
     "extract_search_empty": "검색 결과가 없습니다.",
+    "notice_encryption_reapplied": "암호가 걸린 원본이라 결과에도 같은 암호를 걸었습니다.",
+    "notice_encryption_not_kept": "원본의 암호나 사용 제한이 결과에는 적용되지 않습니다. 필요하면 「암호 걸기」로 다시 설정하세요.",
+    "msg_split_ranges_skipped": "문서에 없거나 잘못된 범위는 건너뛰었습니다: {}",
 }
 
 
@@ -187,3 +190,7 @@ def get_message(key: str, *args: object) -> str:
         except IndexError, KeyError:
             return msg
     return msg
+
+
+def join_result_lines(*lines: str) -> str:
+    return "\n".join(lines)

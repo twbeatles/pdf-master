@@ -21,12 +21,7 @@ def clear_ai_worker_flags_on_cancel(host: Any) -> None:
         host._keyword_worker_mode = False
         host._keywords_result_meta = {}
         _clear_meta_label(getattr(host, "lbl_keywords_meta", None))
-    if hasattr(host, "_chat_worker_mode"):
-        host._chat_worker_mode = False
-        host._chat_pending_path = None
-        host._chat_partial_text = ""
-        host._chat_result_meta = {}
-        _clear_meta_label(getattr(host, "lbl_chat_meta", None))
+    rollback_chat_on_fail(host, None)
 
 
 def clear_ai_worker_flags_on_fail(host: Any) -> None:
@@ -41,7 +36,7 @@ def clear_ai_worker_flags_on_fail(host: Any) -> None:
         _clear_meta_label(getattr(host, "lbl_keywords_meta", None))
 
 
-def rollback_chat_on_fail(host: Any, msg: str) -> None:
+def rollback_chat_on_fail(host: Any, msg: str | None) -> None:
     if not (hasattr(host, "_chat_worker_mode") and host._chat_worker_mode):
         return
     host._chat_worker_mode = False
@@ -65,7 +60,11 @@ def rollback_chat_on_fail(host: Any, msg: str) -> None:
             if not history:
                 del host._chat_histories[history_key]
             host._save_chat_histories()
-    if hasattr(host, "txt_chat_history"):
+    if msg is None:
+        reload_history = getattr(host, "_load_chat_history_for_path", None)
+        if callable(reload_history):
+            reload_history(raw_pending_path or "")
+    elif hasattr(host, "txt_chat_history"):
         _replace_last_chat_block(
             host.txt_chat_history, f"<span style='color:#ef4444'>{msg}</span>"
         )

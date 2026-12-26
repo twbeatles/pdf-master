@@ -31,6 +31,10 @@ class WorkerThread(QThread, WorkerRuntimeMixin, WorkerPdfOpsMixin, WorkerAiOpsMi
         self._cancel_requested = False
         self._last_progress_value: int | None = None
         self._last_progress_emit_ts_ms = 0.0
+        self._opened_pdf_documents: list[Any] = []
+        self._opened_encrypted_sources: list[tuple[str, int]] = []
+        self._opened_signed_document = False
+        self._output_committed = False
         logger.debug("WorkerThread initialized: mode=%s", mode)
 
     def cancel(self):

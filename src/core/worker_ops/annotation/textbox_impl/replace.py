@@ -6,6 +6,7 @@ import logging
 
 from ....optional_deps import fitz
 from ....worker_runtime.args import _as_int, _as_str
+from ..._pdf_helpers import display_rect_to_page
 from .args import fill_from_source, rect_from_source, style_from_source
 from .base import WorkerTextboxBaseMixin
 
@@ -54,7 +55,9 @@ class WorkerTextboxReplaceMixin(WorkerTextboxBaseMixin):
 
             self._check_cancelled()
             try:
-                annot = page.add_redact_annot(fitz_rect, fill=fill)
+                annot = page.add_redact_annot(
+                    display_rect_to_page(page, fitz_rect), fill=fill
+                )
                 if annot is not None:
                     annot.update()
                 page.apply_redactions()
@@ -83,7 +86,7 @@ class WorkerTextboxReplaceMixin(WorkerTextboxBaseMixin):
             if not wrote:
                 self.error_signal.emit(self._get_msg("err_textbox_insert_failed"))
                 return
-            self._atomic_pdf_save(doc, output_path)
+            self._atomic_pdf_save(doc, output_path, purge=True)
             self._emit_progress_if_due(100)
             self.finished_signal.emit(
                 self._get_msg("msg_text_replaced_in_rect", page_num + 1)
