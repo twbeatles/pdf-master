@@ -1,10 +1,10 @@
 {
   "payload": {
-    "version": "4.7.0",
-    "artifact_url": "https://github.com/twbeatles/pdf-master/releases/download/v4.7.0/PDF_Master_v4.7.0.exe",
-    "sha256": "82f1bb663b7ede1f895ff1c6955c9059456ac020b13cd70a98cc2397c2467aa9",
-    "size": 63922431,
-    "expires_at": "2027-12-23T01:12:38+00:00"
+    "version": "4.7.1",
+    "artifact_url": "https://github.com/twbeatles/pdf-master/releases/download/v4.7.1/PDF_Master_v4.7.1.exe",
+    "sha256": "141927db1096fa899c0e20576ee970b75b26df2f4f83f37d5676d2140cb727ec",
+    "size": 63943983,
+    "expires_at": "2027-12-26T06:53:52+00:00"
   },
-  "signature": "ZX45PhNoLNUwR80h15z4RZ88wowr0mzsRn2VudqDpkJkLfrdOP2lJd3Jr4eX0ckxPektEqlNAMvl5kHg4vkLBQ=="
+  "signature": "JnrWRTh6ZgcbRM+p8wladKyp02T/eEDLBsSKtN4H9bhoFMiqofEXoL8zrVajco258YS2kO+t+IwuKlFuyePzAA=="
 }
